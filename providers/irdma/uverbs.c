@@ -15,6 +15,7 @@
 #include <malloc.h>
 #include <linux/if_ether.h>
 #include <infiniband/opcode.h>
+#include <infiniband/dmabuf_heap.h>
 
 #include "umain.h"
 #include "abi.h"
@@ -79,7 +80,7 @@ struct ibv_pd *irdma_ualloc_pd(struct ibv_context *context)
 	struct irdma_upd *iwupd;
 	int err;
 
-	iwupd = malloc(sizeof(*iwupd));
+	iwupd = calloc(1, sizeof(*iwupd));
 	if (!iwupd)
 		return NULL;
 
@@ -89,6 +90,7 @@ struct ibv_pd *irdma_ualloc_pd(struct ibv_context *context)
 		goto err_free;
 
 	iwupd->pd_id = resp.pd_id;
+	atomic_init(&iwupd->refcount, 0);
 
 	return &iwupd->ibv_pd;
 
@@ -99,15 +101,85 @@ err_free:
 }
 
 /**
+ * irdma_ualloc_parent_domain - alloc protection domain with CoCo support
+ * @context: user context of the device
+ * @attr: parent domain attributes
+ */
+struct ibv_pd *irdma_ualloc_parent_domain(struct ibv_context *context,
+					  struct ibv_parent_domain_init_attr *attr)
+{
+	struct ibv_device_attr_ex device_attr = {};
+	struct irdma_parent_domain *iparent;
+	struct irdma_upd *base_pd;
+
+	if (ibv_check_alloc_parent_domain(attr))
+		return NULL;
+
+	if (attr->pd->context != context || to_iparent_domain(attr->pd)) {
+		errno = EINVAL;
+		return NULL;
+	}
+
+	if (!check_comp_mask(attr->comp_mask,
+			     IBV_PARENT_DOMAIN_INIT_ATTR_ALLOW_CC_UNPROTECTED_ALLOC) ||
+	    attr->td) {
+		errno = EOPNOTSUPP;
+		return NULL;
+	}
+
+	iparent = calloc(1, sizeof(*iparent));
+	if (!iparent)
+		return NULL;
+
+	if (attr->comp_mask & IBV_PARENT_DOMAIN_INIT_ATTR_ALLOW_CC_UNPROTECTED_ALLOC) {
+		if (!ibv_query_device_ex(context, NULL, &device_attr) &&
+		    (device_attr.device_cap_flags_ex & IBV_DEVICE_CC_DMA_BOUNCE)) {
+			iparent->dmabuf_heap = ibv_dmabuf_heap_cc_shared_init();
+			if (!iparent->dmabuf_heap) {
+				int err = errno;
+
+				free(iparent);
+				errno = err;
+				return NULL;
+			}
+		}
+	}
+
+	base_pd = container_of(attr->pd, struct irdma_upd, ibv_pd);
+
+	/* Inherit kernel ID and context from base PD */
+	ibv_initialize_parent_domain(&iparent->base_pd.ibv_pd, attr->pd);
+	iparent->base_pd.pd_id = base_pd->pd_id;
+	iparent->base_pd.is_parent_domain = true;
+	iparent->orig_pd = base_pd;
+	atomic_fetch_add(&base_pd->refcount, 1);
+
+	return &iparent->base_pd.ibv_pd;
+}
+
+/**
  * irdma_ufree_pd - free pd resources
  * @pd: pd to free resources
  */
 int irdma_ufree_pd(struct ibv_pd *pd)
 {
+	struct irdma_parent_domain *iparent = to_iparent_domain(pd);
 	struct irdma_upd *iwupd;
 	int ret;
 
+	/* If it is a parent domain, just clean up userspace resources */
+	if (iparent) {
+		atomic_fetch_sub(&iparent->orig_pd->refcount, 1);
+		if (iparent->dmabuf_heap)
+			ibv_dmabuf_heap_destroy(iparent->dmabuf_heap);
+		free(iparent);
+		return 0;
+	}
+
 	iwupd = container_of(pd, struct irdma_upd, ibv_pd);
+	if (atomic_load(&iwupd->refcount) > 0)
+		return EBUSY;
+
 	ret = ibv_cmd_dealloc_pd(pd);
 	if (ret)
 		return ret;
