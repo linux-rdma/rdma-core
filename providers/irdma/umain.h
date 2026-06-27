@@ -114,7 +114,6 @@ struct irdma_uqp {
 	struct irdma_ucq *recv_cq;
 	struct verbs_mr vmr;
 	struct irdma_buf sq_buf;
-	size_t buf_size;
 	uint32_t irdma_drv_opt;
 	pthread_spinlock_t lock;
 	uint16_t sq_sig_all;
