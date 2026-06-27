@@ -86,7 +86,6 @@ struct irdma_usrq {
 	pthread_spinlock_t lock;
 	struct irdma_srq_uk srq;
 	struct irdma_buf srq_buf;
-	size_t buf_size;
 };
 
 struct irdma_ucq {
