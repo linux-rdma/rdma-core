@@ -717,12 +717,22 @@ static struct ibv_cq_ex *ucreate_cq(struct ibv_context *context,
 	struct ib_uverbs_reg_mr_resp reg_mr_shadow_resp = {};
 	struct irdma_uk_attrs *uk_attrs;
 	struct irdma_uvcontext *iwvctx;
+	struct ibv_pd *pd = NULL;
 	struct irdma_ucq *iwucq;
 	size_t total_size;
 	__u32 cq_pages;
 	int ret, ncqe;
 	__u8 hw_rev;
 	bool cqe_64byte_ena;
+
+	if (attr_ex->comp_mask & IBV_CQ_INIT_ATTR_MASK_PD) {
+		if (!to_iparent_domain(attr_ex->parent_domain) ||
+		    attr_ex->parent_domain->context != context) {
+			errno = EINVAL;
+			return NULL;
+		}
+		pd = attr_ex->parent_domain;
+	}
 
 	iwvctx = container_of(context, struct irdma_uvcontext, ibv_ctx.context);
 	uk_attrs = &iwvctx->uk_attrs;
@@ -763,47 +773,49 @@ static struct ibv_cq_ex *ucreate_cq(struct ibv_context *context,
 	if (!(uk_attrs->feature_flags & IRDMA_FEATURE_CQ_RESIZE))
 		total_size = (cq_pages << IRDMA_HW_PAGE_SHIFT) + IRDMA_DB_SHADOW_AREA_SIZE;
 
-	iwucq->buf_size = total_size;
-	info.cq_base = irdma_calloc_hw_buf(total_size);
-	if (!info.cq_base)
+	ret = __irdma_alloc_buf(pd, total_size, IRDMA_HW_PAGE_SIZE, &iwucq->cq_buf);
+	if (ret)
 		goto err_cq_base;
+	info.cq_base = iwucq->cq_buf.ibv_buf.addr;
 
-	reg_mr_cmd.reg_type = IRDMA_MEMREG_TYPE_CQ;
-	reg_mr_cmd.cq_pages = cq_pages;
+	if (iwucq->cq_buf.ibv_buf.dmabuf_fd == -1) {
+		reg_mr_cmd.reg_type = IRDMA_MEMREG_TYPE_CQ;
+		reg_mr_cmd.cq_pages = cq_pages;
 
-	ret = ibv_cmd_reg_mr(&iwvctx->iwupd->ibv_pd, info.cq_base,
-			     total_size, (uintptr_t)info.cq_base,
-			     IBV_ACCESS_LOCAL_WRITE, &iwucq->vmr,
-			     &reg_mr_cmd.ibv_cmd, sizeof(reg_mr_cmd),
-			     &reg_mr_resp, sizeof(reg_mr_resp));
-	if (ret) {
-		errno = ret;
-		goto err_dereg_mr;
-	}
-
-	iwucq->vmr.ibv_mr.pd = &iwvctx->iwupd->ibv_pd;
-
-	if (uk_attrs->feature_flags & IRDMA_FEATURE_CQ_RESIZE) {
-		info.shadow_area = irdma_calloc_hw_buf(IRDMA_DB_SHADOW_AREA_SIZE);
-		if (!info.shadow_area)
+		ret = ibv_cmd_reg_mr(&iwvctx->iwupd->ibv_pd, info.cq_base,
+				     total_size, (uintptr_t)info.cq_base,
+				     IBV_ACCESS_LOCAL_WRITE, &iwucq->vmr,
+				     &reg_mr_cmd.ibv_cmd, sizeof(reg_mr_cmd),
+				     &reg_mr_resp, sizeof(reg_mr_resp));
+		if (ret)
 			goto err_dereg_mr;
 
-		reg_mr_shadow_cmd.reg_type = IRDMA_MEMREG_TYPE_CQ;
-		reg_mr_shadow_cmd.cq_pages = 1;
+		iwucq->vmr.ibv_mr.pd = &iwvctx->iwupd->ibv_pd;
+	}
 
-		ret = ibv_cmd_reg_mr(&iwvctx->iwupd->ibv_pd, info.shadow_area,
-				     IRDMA_DB_SHADOW_AREA_SIZE, (uintptr_t)info.shadow_area,
-				     IBV_ACCESS_LOCAL_WRITE, &iwucq->vmr_shadow_area,
-				     &reg_mr_shadow_cmd.ibv_cmd, sizeof(reg_mr_shadow_cmd),
-				     &reg_mr_shadow_resp, sizeof(reg_mr_shadow_resp));
-		if (ret) {
-			errno = ret;
-			goto err_dereg_shadow;
+	if (uk_attrs->feature_flags & IRDMA_FEATURE_CQ_RESIZE) {
+		ret = __irdma_alloc_buf(pd, IRDMA_DB_SHADOW_AREA_SIZE,
+					IRDMA_HW_PAGE_SIZE, &iwucq->shadow_buf);
+		if (ret)
+			goto err_dereg_mr;
+		info.shadow_area = iwucq->shadow_buf.ibv_buf.addr;
+
+		if (iwucq->shadow_buf.ibv_buf.dmabuf_fd == -1) {
+			reg_mr_shadow_cmd.reg_type = IRDMA_MEMREG_TYPE_CQ;
+			reg_mr_shadow_cmd.cq_pages = 1;
+
+			ret = ibv_cmd_reg_mr(&iwvctx->iwupd->ibv_pd, info.shadow_area,
+					     IRDMA_DB_SHADOW_AREA_SIZE, (uintptr_t)info.shadow_area,
+					     IBV_ACCESS_LOCAL_WRITE, &iwucq->vmr_shadow_area,
+					     &reg_mr_shadow_cmd.ibv_cmd, sizeof(reg_mr_shadow_cmd),
+					     &reg_mr_shadow_resp, sizeof(reg_mr_shadow_resp));
+			if (ret)
+				goto err_dereg_shadow;
+
+			iwucq->vmr_shadow_area.ibv_mr.pd = &iwvctx->iwupd->ibv_pd;
 		}
-
-		iwucq->vmr_shadow_area.ibv_mr.pd = &iwvctx->iwupd->ibv_pd;
-
 	} else {
+		/* If not resizing, the shadow area is appended to the end of the main CQ buffer */
 		info.shadow_area = (__le64 *)((__u8 *)info.cq_base +
 					      (cq_pages << IRDMA_HW_PAGE_SHIFT));
 	}
@@ -816,10 +828,8 @@ static struct ibv_cq_ex *ucreate_cq(struct ibv_context *context,
 				   &cmd.ibv_cmd, sizeof(cmd), &resp.ibv_resp,
 				   sizeof(resp), 0);
 	attr_ex->cqe = ncqe;
-	if (ret) {
-		errno = ret;
+	if (ret)
 		goto err_dereg_shadow;
-	}
 
 	if (ext_cq)
 		irdma_ibvcq_ex_fill_priv_funcs(iwucq, attr_ex);
@@ -835,17 +845,20 @@ static struct ibv_cq_ex *ucreate_cq(struct ibv_context *context,
 	return &iwucq->verbs_cq.cq_ex;
 
 err_dereg_shadow:
-	ibv_cmd_dereg_mr(&iwucq->vmr);
-	if (iwucq->vmr_shadow_area.ibv_mr.handle) {
-		ibv_cmd_dereg_mr(&iwucq->vmr_shadow_area);
-		irdma_free_hw_buf(info.shadow_area, IRDMA_HW_PAGE_SIZE);
+	if (uk_attrs->feature_flags & IRDMA_FEATURE_CQ_RESIZE) {
+		if (iwucq->vmr_shadow_area.ibv_mr.context)
+			ibv_cmd_dereg_mr(&iwucq->vmr_shadow_area);
+		__irdma_free_buf(&iwucq->shadow_buf);
 	}
 err_dereg_mr:
-	irdma_free_hw_buf(info.cq_base, total_size);
+	if (iwucq->vmr.ibv_mr.context)
+		ibv_cmd_dereg_mr(&iwucq->vmr);
+	__irdma_free_buf(&iwucq->cq_buf);
 err_cq_base:
 	pthread_spin_destroy(&iwucq->lock);
 
 	free(iwucq);
+	errno = ret;
 
 	return NULL;
 }
@@ -878,8 +891,9 @@ struct ibv_cq_ex *irdma_ucreate_cq_ex(struct ibv_context *context,
  */
 static void irdma_free_cq_buf(struct irdma_cq_buf *cq_buf)
 {
-	ibv_cmd_dereg_mr(&cq_buf->vmr);
-	irdma_free_hw_buf(cq_buf->cq.cq_base, cq_buf->buf_size);
+	if (cq_buf->vmr.ibv_mr.context)
+		ibv_cmd_dereg_mr(&cq_buf->vmr);
+	__irdma_free_buf(&cq_buf->cq_buf);
 	free(cq_buf);
 }
 
@@ -931,12 +945,14 @@ int irdma_udestroy_cq(struct ibv_cq *cq)
 	if (ret)
 		goto err;
 
-	ibv_cmd_dereg_mr(&iwucq->vmr);
-	irdma_free_hw_buf(iwucq->cq.cq_base, iwucq->buf_size);
+	if (iwucq->vmr.ibv_mr.context)
+		ibv_cmd_dereg_mr(&iwucq->vmr);
+	__irdma_free_buf(&iwucq->cq_buf);
 
 	if (uk_attrs->feature_flags & IRDMA_FEATURE_CQ_RESIZE) {
-		ibv_cmd_dereg_mr(&iwucq->vmr_shadow_area);
-		irdma_free_hw_buf(iwucq->cq.shadow_area, IRDMA_DB_SHADOW_AREA_SIZE);
+		if (iwucq->vmr_shadow_area.ibv_mr.context)
+			ibv_cmd_dereg_mr(&iwucq->vmr_shadow_area);
+		__irdma_free_buf(&iwucq->shadow_buf);
 	}
 	free(iwucq);
 	return 0;
@@ -2399,6 +2415,7 @@ int irdma_uresize_cq(struct ibv_cq *cq, int cqe)
 	struct ib_uverbs_reg_mr_resp reg_mr_resp = {};
 	struct irdma_cq_buf *cq_buf = NULL;
 	struct irdma_cqe *cq_base = NULL;
+	struct irdma_buf new_buf = {};
 	struct verbs_mr new_mr = {};
 	struct irdma_ucq *iwucq;
 	size_t cq_size;
@@ -2412,7 +2429,8 @@ int irdma_uresize_cq(struct ibv_cq *cq, int cqe)
 			      ibv_ctx.context);
 	uk_attrs = &iwvctx->uk_attrs;
 
-	if (!(uk_attrs->feature_flags & IRDMA_FEATURE_CQ_RESIZE))
+	if (!(uk_attrs->feature_flags & IRDMA_FEATURE_CQ_RESIZE) ||
+	    iwucq->cq_buf.ibv_buf.dmabuf_fd != -1)
 		return EOPNOTSUPP;
 
 	if (cqe > IRDMA_MAX_CQ_SIZE)
@@ -2426,9 +2444,10 @@ int irdma_uresize_cq(struct ibv_cq *cq, int cqe)
 
 	cq_size = get_cq_total_bytes(cqe_needed, cqe_64byte_ena);
 	cq_pages = cq_size >> IRDMA_HW_PAGE_SHIFT;
-	cq_base = irdma_calloc_hw_buf(cq_size);
-	if (!cq_base)
-		return ENOMEM;
+	ret = __irdma_alloc_buf(NULL, cq_size, IRDMA_HW_PAGE_SIZE, &new_buf);
+	if (ret)
+		return ret;
+	cq_base = new_buf.ibv_buf.addr;
 
 	cq_buf = malloc(sizeof(*cq_buf));
 	if (!cq_buf) {
@@ -2436,7 +2455,7 @@ int irdma_uresize_cq(struct ibv_cq *cq, int cqe)
 		goto err_buf;
 	}
 
-	new_mr.ibv_mr.pd = iwucq->vmr.ibv_mr.pd;
+	new_mr.ibv_mr.pd = &iwvctx->iwupd->ibv_pd;
 	reg_mr_cmd.reg_type = IRDMA_MEMREG_TYPE_CQ;
 	reg_mr_cmd.cq_pages = cq_pages;
 
@@ -2458,8 +2477,9 @@ int irdma_uresize_cq(struct ibv_cq *cq, int cqe)
 		goto err_resize;
 
 	memcpy(&cq_buf->cq, &iwucq->cq, sizeof(cq_buf->cq));
-	cq_buf->buf_size = iwucq->buf_size;
+	cq_buf->cq_buf = iwucq->cq_buf;
 	cq_buf->vmr = iwucq->vmr;
+	iwucq->cq_buf = new_buf;
 	iwucq->vmr = new_mr;
 	irdma_uk_cq_resize(&iwucq->cq, cq_base, cqe_needed);
 	iwucq->verbs_cq.cq.cqe = cqe;
@@ -2476,6 +2496,6 @@ err_lock:
 err_dereg_mr:
 	free(cq_buf);
 err_buf:
-	irdma_free_hw_buf(cq_base, cq_size);
+	__irdma_free_buf(&new_buf);
 	return ret;
 }

@@ -77,7 +77,7 @@ struct irdma_cq_buf {
 	struct list_node list;
 	struct irdma_cq_uk cq;
 	struct verbs_mr vmr;
-	size_t buf_size;
+	struct irdma_buf cq_buf;
 };
 
 struct irdma_usrq {
@@ -96,7 +96,6 @@ struct irdma_ucq {
 	struct irdma_buf cq_buf;
 	struct irdma_buf shadow_buf;
 	pthread_spinlock_t lock;
-	size_t buf_size;
 	bool is_armed;
 	bool skip_arm;
 	bool arm_sol;
