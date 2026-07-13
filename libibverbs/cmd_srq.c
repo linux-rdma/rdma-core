@@ -221,15 +221,16 @@ int ibv_cmd_create_srq(struct ibv_pd *pd, struct ibv_srq *srq,
 	return ret;
 }
 
-int ibv_cmd_create_srq_ex(struct ibv_context *context,
-			  struct verbs_srq *srq,
-			  struct ibv_srq_init_attr_ex *attr_ex,
-			  struct ibv_create_xsrq *cmd, size_t cmd_size,
-			  struct ib_uverbs_create_srq_resp *resp, size_t resp_size)
+int ibv_cmd_create_srq_ex2(struct ibv_context *context,
+			   struct verbs_srq *srq,
+			   struct ibv_srq_init_attr_ex *attr_ex,
+			   struct ibv_create_xsrq *cmd, size_t cmd_size,
+			   struct ib_uverbs_create_srq_resp *resp, size_t resp_size,
+			   struct ibv_command_buffer *driver)
 {
-	DECLARE_CMD_BUFFER_COMPAT(cmdb, UVERBS_OBJECT_SRQ,
-				  UVERBS_METHOD_SRQ_CREATE, cmd, cmd_size, resp,
-				  resp_size);
+	DECLARE_CMD_BUFFER_LINK_COMPAT(cmdb, UVERBS_OBJECT_SRQ,
+				       UVERBS_METHOD_SRQ_CREATE, driver,
+				       cmd, cmd_size, resp, resp_size);
 
 	if (attr_ex->comp_mask >= IBV_SRQ_INIT_ATTR_RESERVED) {
 		errno = EOPNOTSUPP;
@@ -242,6 +243,16 @@ int ibv_cmd_create_srq_ex(struct ibv_context *context,
 	}
 
 	return ibv_icmd_create_srq(attr_ex->pd, srq, NULL, attr_ex, cmdb);
+}
+
+int ibv_cmd_create_srq_ex(struct ibv_context *context,
+			  struct verbs_srq *srq,
+			  struct ibv_srq_init_attr_ex *attr_ex,
+			  struct ibv_create_xsrq *cmd, size_t cmd_size,
+			  struct ib_uverbs_create_srq_resp *resp, size_t resp_size)
+{
+	return ibv_cmd_create_srq_ex2(context, srq, attr_ex, cmd, cmd_size,
+				      resp, resp_size, NULL);
 }
 
 int ibv_cmd_destroy_srq(struct ibv_srq *srq)
