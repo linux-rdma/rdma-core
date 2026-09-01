@@ -19,8 +19,6 @@ DECLARE_DRV_CMD(irdma_ucreate_cq_ex, IB_USER_VERBS_EX_CMD_CREATE_CQ,
 		irdma_create_cq_req, irdma_create_cq_resp);
 DECLARE_DRV_CMD(irdma_uresize_cq, IB_USER_VERBS_CMD_RESIZE_CQ,
 		irdma_resize_cq_req, empty);
-DECLARE_DRV_CMD(irdma_ucreate_qp, IB_USER_VERBS_CMD_CREATE_QP,
-		irdma_create_qp_req, irdma_create_qp_resp);
 DECLARE_DRV_CMD(irdma_umodify_qp, IB_USER_VERBS_EX_CMD_MODIFY_QP,
 		irdma_modify_qp_req, irdma_modify_qp_resp);
 DECLARE_DRV_CMD(irdma_get_context, IB_USER_VERBS_CMD_GET_CONTEXT,
