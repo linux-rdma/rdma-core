@@ -796,9 +796,25 @@ static struct ibv_cq_ex *ucreate_cq(struct ibv_context *context,
 	cmd.user_cq_buf = (__u64)((uintptr_t)info.cq_base);
 	cmd.user_shadow_area = (__u64)((uintptr_t)info.shadow_area);
 
-	ret = ibv_cmd_create_cq_ex(context, attr_ex, NULL, &iwucq->verbs_cq,
-				   &cmd.ibv_cmd, sizeof(cmd), &resp.ibv_resp,
-				   sizeof(resp), 0);
+	{
+		struct ib_uverbs_buffer_desc cq_buf_desc = {};
+		struct ib_uverbs_buffer_desc shadow_desc = {};
+		DECLARE_COMMAND_BUFFER(driver_attrs, UVERBS_OBJECT_CQ,
+				       UVERBS_METHOD_CQ_CREATE, 2);
+
+		fill_attr_in_buf_umem(driver_attrs, UVERBS_ATTR_CREATE_CQ_BUF_UMEM,
+				      &cq_buf_desc, &iwucq->cq_buf.ibv_buf, NULL, 0);
+
+		if (uk_attrs->feature_flags & IRDMA_FEATURE_CQ_RESIZE)
+			fill_attr_in_buf_umem(driver_attrs,
+					      IRDMA_IB_ATTR_CREATE_CQ_SHADOW_BUF_UMEM,
+					      &shadow_desc, &iwucq->shadow_buf.ibv_buf,
+					      NULL, 0);
+
+		ret = ibv_cmd_create_cq_ex2(context, attr_ex, NULL, &iwucq->verbs_cq,
+					    &cmd.ibv_cmd, sizeof(cmd), &resp.ibv_resp,
+					    sizeof(resp), 0, driver_attrs);
+	}
 	attr_ex->cqe = ncqe;
 	if (ret)
 		goto err_dereg_shadow;
