@@ -205,6 +205,12 @@ IBVERBS_1.19 {
 		ibv_free_user_buf;
 } IBVERBS_1.18;
 
+IBVERBS_1.20 {
+	global:
+		ibv_create_ah_ex;
+		ibv_ah_to_ah_ex;
+} IBVERBS_1.19;
+
 /* If any symbols in this stanza change ABI then the entire staza gets a new symbol
    version. See the top level CMakeLists.txt for this setting. */
 
@@ -223,6 +229,7 @@ IBVERBS_PRIVATE_@IBVERBS_PABI_VERSION@ {
 		ibv_cmd_attach_mcast;
 		ibv_cmd_close_xrcd;
 		ibv_cmd_create_ah;
+		ibv_cmd_create_ah_ex;
 		ibv_cmd_create_comp_cntr;
 		ibv_cmd_create_counters;
 		ibv_cmd_create_cq;

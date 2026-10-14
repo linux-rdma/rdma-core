@@ -393,6 +393,8 @@ struct verbs_context_ops {
 	void (*cq_event)(struct ibv_cq *cq);
 	struct ibv_ah *(*create_ah)(struct ibv_pd *pd,
 				    struct ibv_ah_attr *attr);
+	struct ibv_ah *(*create_ah_ex)(struct ibv_pd *pd,
+				       struct ibv_ah_attr_ex *attr);
 	struct ibv_comp_cntr *(*create_comp_cntr)(struct ibv_context *context,
 						  struct ibv_comp_cntr_init_attr *attr);
 	struct ibv_counters *(*create_counters)(struct ibv_context *context,
@@ -754,6 +756,9 @@ int ibv_cmd_create_ah(struct ibv_pd *pd, struct ibv_ah *ah,
 		      struct ibv_ah_attr *attr,
 		      struct ib_uverbs_create_ah_resp *resp,
 		      size_t resp_size);
+int ibv_cmd_create_ah_ex(struct ibv_pd *pd, struct ibv_ah_ex *ah,
+			 const struct ibv_ah_attr_ex *attr,
+			 struct ibv_command_buffer *link);
 int ibv_cmd_destroy_ah(struct ibv_ah *ah);
 int ibv_cmd_attach_mcast(struct ibv_qp *qp, const union ibv_gid *gid, uint16_t lid);
 int ibv_cmd_detach_mcast(struct ibv_qp *qp, const union ibv_gid *gid, uint16_t lid);
