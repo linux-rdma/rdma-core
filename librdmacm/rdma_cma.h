@@ -724,7 +724,9 @@ enum {
 	RDMA_OPTION_ID_TOS	 = 0,	/* uint8_t: RFC 2474 */
 	RDMA_OPTION_ID_REUSEADDR = 1,   /* int: ~SO_REUSEADDR */
 	RDMA_OPTION_ID_AFONLY	 = 2,   /* int: ~IPV6_V6ONLY */
-	RDMA_OPTION_ID_ACK_TIMEOUT = 3	/* uint8_t */
+	RDMA_OPTION_ID_ACK_TIMEOUT = 3,	/* uint8_t */
+	/* Userspace-only RDMA_OPTION_ID options */
+	RDMA_OPTION_ID_ALLOW_CC_UNPROTECTED = 0x10000	/* int */
 };
 
 enum {
