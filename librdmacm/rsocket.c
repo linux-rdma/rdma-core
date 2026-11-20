@@ -920,8 +920,9 @@ static int rs_create_cq(struct rsocket *rs, struct rdma_cm_id *cm_id)
 	if (!cm_id->recv_cq_channel)
 		return -1;
 
-	cm_id->recv_cq = ibv_create_cq(cm_id->verbs, rs->sq_size + rs->rq_size,
-				       cm_id, cm_id->recv_cq_channel, 0);
+	cm_id->recv_cq = ucma_create_cq(cm_id, cm_id->pd,
+					rs->sq_size + rs->rq_size,
+					cm_id, cm_id->recv_cq_channel, 0);
 	if (!cm_id->recv_cq)
 		goto err1;
 
@@ -1295,7 +1296,15 @@ int rsocket(int domain, int type, int protocol)
 	rs->fs_flags = (type & SOCK_NONBLOCK) ? O_NONBLOCK : 0;
 
 	if (socket_type == SOCK_STREAM) {
+		int optval = 1;
+
 		ret = rdma_create_id(NULL, &rs->cm_id, rs, RDMA_PS_TCP);
+		if (ret)
+			goto err;
+
+		ret = rdma_set_option(rs->cm_id, RDMA_OPTION_ID,
+				      RDMA_OPTION_ID_ALLOW_CC_UNPROTECTED,
+				      &optval, sizeof(optval));
 		if (ret)
 			goto err;
 
@@ -1710,7 +1719,7 @@ static int ds_create_qp(struct rsocket *rs, union socket_addr *src_addr,
 	struct ds_qp *qp;
 	struct ibv_qp_init_attr qp_attr;
 	struct epoll_event event;
-	int i, ret, saved_errno;
+	int i, ret, saved_errno, optval = 1;
 
 	qp = calloc(1, sizeof(*qp));
 	if (!qp)
@@ -1718,6 +1727,12 @@ static int ds_create_qp(struct rsocket *rs, union socket_addr *src_addr,
 
 	qp->rs = rs;
 	ret = rdma_create_id(NULL, &qp->cm_id, qp, RDMA_PS_UDP);
+	if (ret)
+		goto err;
+
+	ret = rdma_set_option(qp->cm_id, RDMA_OPTION_ID,
+			      RDMA_OPTION_ID_ALLOW_CC_UNPROTECTED,
+			      &optval, sizeof(optval));
 	if (ret)
 		goto err;
 
