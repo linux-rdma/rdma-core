@@ -1,0 +1,13 @@
+#!/sbin/openrc-run
+# SPDX-License-Identifier: (GPL-2.0 OR Linux-OpenIB)
+
+description="iWarp Port Mapper"
+command=/usr/sbin/iwpmd
+command_args=--systemd # stays in the foreground
+command_background=true
+pidfile="/run/$RC_SVCNAME.pid"
+rc_ulimit="-n 102400"
+
+start_pre() {
+	modprobe iw_cm
+}

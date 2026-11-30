@@ -1,0 +1,11 @@
+#!/sbin/openrc-run
+# SPDX-License-Identifier: (GPL-2.0 OR Linux-OpenIB)
+
+description="InfiniBand SRP client daemon"
+command=/usr/sbin/srp_daemon.sh
+command_background=true
+pidfile="/run/$RC_SVCNAME.pid"
+
+start_pre() {
+	modprobe -a ib_umad ib_srp
+}
