@@ -56,6 +56,8 @@ index 76ca7286..a19f9e01 100644
 
 ```
 
+`debian/changelog` and `pkgver` in `alpine/APKBUILD` are to be updated as well.
+
 # Shared Library Versions
 
 The shared libraries use the typical semantic versioning scheme, e.g.
