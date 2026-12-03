@@ -2190,8 +2190,8 @@ static int rs_get_cq_event(struct rsocket *rs, int timeout_ms)
  * the CQ and processing completions.  The cq_wait_lock serializes access to
  * waiting on the CQ.
  */
-static int rs_process_cq(struct rsocket *rs, int nonblock,
-			 int (*test)(struct rsocket *rs), int timeout_ms)
+static int rs_process_cq(struct rsocket *rs, int (*test)(struct rsocket *rs),
+			 int timeout_ms)
 {
 	int ret;
 
@@ -2204,7 +2204,7 @@ static int rs_process_cq(struct rsocket *rs, int nonblock,
 			break;
 		} else if (ret) {
 			break;
-		} else if (nonblock) {
+		} else if (!timeout_ms) {
 			ret = ERR(EWOULDBLOCK);
 		} else if (!rs->cq_armed) {
 			ibv_req_notify_cq(rs->cm_id->recv_cq, 0);
@@ -2225,11 +2225,35 @@ static int rs_process_cq(struct rsocket *rs, int nonblock,
 	return ret;
 }
 
-static int rs_get_comp_timeout(struct rsocket *rs, int nonblock,
-				       int (*test)(struct rsocket *rs),
-				       int64_t timeout_us);
 static int rs_conn_can_send(struct rsocket *rs);
 static int ds_can_send(struct rsocket *rs);
+
+/*
+ * Wait for a completion, honoring any SO_RCVTIMEO/SO_SNDTIMEO timeout.
+ * A timeout_us of -1 blocks indefinitely, as with sockets.
+ */
+static int rs_get_comp_timeout(struct rsocket *rs, int (*test)(struct rsocket *rs),
+			       int64_t timeout_us)
+{
+	uint64_t start_time = rs_time_us();
+	int64_t remaining_us = timeout_us;
+	int ret;
+
+	while (1) {
+		ret = rs_process_cq(rs, test,
+				    remaining_us < 0 ? -1 :
+				    (int) (remaining_us / 1000));
+		if (!ret || errno != EWOULDBLOCK)
+			return ret;
+
+		if (remaining_us >= 0) {
+			remaining_us = timeout_us -
+				       (int64_t) (rs_time_us() - start_time);
+			if (remaining_us <= 0)
+				return ERR(EAGAIN);
+		}
+	}
+}
 
 static int rs_get_comp(struct rsocket *rs, int nonblock, int (*test)(struct rsocket *rs))
 {
@@ -2238,7 +2262,7 @@ static int rs_get_comp(struct rsocket *rs, int nonblock, int (*test)(struct rsoc
 	int ret;
 
 	do {
-		ret = rs_process_cq(rs, 1, test, 0);
+		ret = rs_process_cq(rs, test, 0);
 		if (!ret || nonblock || errno != EWOULDBLOCK)
 			return ret;
 
@@ -2248,7 +2272,7 @@ static int rs_get_comp(struct rsocket *rs, int nonblock, int (*test)(struct rsoc
 		poll_time = (uint32_t) (rs_time_us() - start_time);
 	} while (poll_time <= polling_time);
 
-	return rs_get_comp_timeout(rs, nonblock, test, -1);
+	return rs_get_comp_timeout(rs, test, -1);
 }
 
 static int ds_valid_recv(struct ds_qp *qp, struct ibv_wc *wc)
@@ -2360,8 +2384,8 @@ static int ds_get_cq_event(struct rsocket *rs, int timeout_ms)
 	return ret;
 }
 
-static int ds_process_cqs(struct rsocket *rs, int nonblock,
-			  int (*test)(struct rsocket *rs), int timeout_ms)
+static int ds_process_cqs(struct rsocket *rs, int (*test)(struct rsocket *rs),
+			  int timeout_ms)
 {
 	int ret = 0;
 
@@ -2371,7 +2395,7 @@ static int ds_process_cqs(struct rsocket *rs, int nonblock,
 		if (test(rs)) {
 			ret = 0;
 			break;
-		} else if (nonblock) {
+		} else if (!timeout_ms) {
 			ret = ERR(EWOULDBLOCK);
 		} else if (!rs->cq_armed) {
 			ds_req_notify_cqs(rs);
@@ -2397,7 +2421,7 @@ static int ds_get_comp(struct rsocket *rs, int nonblock, int (*test)(struct rsoc
 	int ret;
 
 	do {
-		ret = ds_process_cqs(rs, 1, test, 0);
+		ret = ds_process_cqs(rs, test, 0);
 		if (!ret || nonblock || errno != EWOULDBLOCK)
 			return ret;
 
@@ -2407,55 +2431,13 @@ static int ds_get_comp(struct rsocket *rs, int nonblock, int (*test)(struct rsoc
 		poll_time = (uint32_t) (rs_time_us() - start_time);
 	} while (poll_time <= polling_time);
 
-	return rs_get_comp_timeout(rs, nonblock, test, -1);
-}
-
-/*
- * Wait for a completion, honoring any SO_RCVTIMEO/SO_SNDTIMEO timeout.
- * A timeout_us of -1 blocks indefinitely, as with sockets.
- */
-static int rs_get_comp_timeout(struct rsocket *rs, int nonblock,
-			       int (*test)(struct rsocket *rs),
-			       int64_t timeout_us)
-{
-	uint64_t start_time = rs_time_us();
-	int64_t remaining_us = timeout_us;
-	int ret;
-
-	while (1) {
-		ret = rs_process_cq(rs, nonblock, test,
-				    remaining_us < 0 ? -1 :
-				    (int) (remaining_us / 1000));
-		if (!ret || nonblock || errno != EWOULDBLOCK)
-			return ret;
-
-		if (remaining_us >= 0) {
-			remaining_us = timeout_us -
-				       (int64_t) (rs_time_us() - start_time);
-			if (remaining_us <= 0)
-				return ERR(EAGAIN);
-		}
-	}
+	return rs_get_comp_timeout(rs, test, -1);
 }
 
 static int rs_nonblocking(struct rsocket *rs, int flags)
 {
 	return (rs->fs_flags & O_NONBLOCK) || (flags & MSG_DONTWAIT);
 }
-
-/*
- * Convert a struct timeval timeout to milliseconds.  As with sockets,
- * a zero timeval means block indefinitely.
- */
-static int rs_timeval_to_ms(const struct timeval *tv)
-{
-	if (tv->tv_sec < 0 || tv->tv_usec < 0)
-		return ERR(EINVAL);
-	if (!tv->tv_sec && !tv->tv_usec)
-		return -1;
-	return (int) (tv->tv_sec * 1000 + tv->tv_usec / 1000);
-}
-
 static int rs_is_cq_armed(struct rsocket *rs)
 {
 	return rs->cq_armed;
@@ -3306,7 +3288,7 @@ static int rs_poll_rs(struct rsocket *rs, int events,
 check_cq:
 	if ((rs->type == SOCK_STREAM) && ((rs->state & rs_connected) ||
 	     (rs->state == rs_disconnected) || (rs->state & rs_error))) {
-		rs_process_cq(rs, nonblock, test, 0);
+		rs_process_cq(rs, test, nonblock ? 0 : -1);
 
 		revents = 0;
 		if ((events & POLLIN) && rs_conn_have_rdata(rs))
@@ -3322,7 +3304,7 @@ check_cq:
 
 		return revents;
 	} else if (rs->type == SOCK_DGRAM) {
-		ds_process_cqs(rs, nonblock, test, 0);
+		ds_process_cqs(rs, test, nonblock ? 0 : -1);
 
 		revents = 0;
 		if ((events & POLLIN) && rs_have_rdata(rs))
@@ -3556,8 +3538,11 @@ rs_poll_to_select(int nfds, struct pollfd *fds, fd_set *readfds,
 
 static int rs_convert_timeout(struct timeval *timeout)
 {
-	return !timeout ? -1 :
-		timeout->tv_sec * 1000 + timeout->tv_usec / 1000;
+	if (!timeout)
+		return -1;
+	if (timeout->tv_sec < 0 || timeout->tv_usec < 0)
+		return ERR(EINVAL);
+	return timeout->tv_sec * 1000 + timeout->tv_usec / 1000;
 }
 
 int rselect(int nfds, fd_set *readfds, fd_set *writefds,
@@ -3620,7 +3605,7 @@ int rshutdown(int socket, int how)
 			ctrl = RS_CTRL_DISCONNECT;
 		}
 		if (!rs_ctrl_avail(rs)) {
-			ret = rs_process_cq(rs, 0, rs_conn_can_send_ctrl, -1);
+			ret = rs_process_cq(rs, rs_conn_can_send_ctrl, -1);
 			if (ret)
 				goto out;
 		}
@@ -3632,7 +3617,7 @@ int rshutdown(int socket, int how)
 	}
 
 	if (rs->state & rs_connected)
-		rs_process_cq(rs, 0, rs_conn_all_sends_done, -1);
+		rs_process_cq(rs, rs_conn_all_sends_done, -1);
 
 out:
 	if ((rs->fs_flags & O_NONBLOCK) && (rs->state & rs_connected))
@@ -3656,7 +3641,7 @@ static void ds_shutdown(struct rsocket *rs)
 		rs_set_nonblocking(rs, 0);
 
 	rs->state &= ~(rs_readable | rs_writable);
-	ds_process_cqs(rs, 0, ds_all_sends_done, -1);
+	ds_process_cqs(rs, ds_all_sends_done, -1);
 
 	if (rs->fs_flags & O_NONBLOCK)
 		rs_set_nonblocking(rs, rs->fs_flags);
@@ -3820,28 +3805,36 @@ int rsetsockopt(int socket, int level, int optname,
 			opt_on = *(int *) optval;
 			ret = 0;
 			break;
-		case SO_RCVTIMEO:
+		case SO_RCVTIMEO: {
+			const struct timeval *tv = (struct timeval *) optval;
 			if (optlen < sizeof(struct timeval)) {
 				ret = ERR(EINVAL);
 				break;
 			}
-			ret = rs_timeval_to_ms((struct timeval *) optval);
+			/* As with sockets, a zero timeval means block indefinitely. */
+			ret = (!tv->tv_sec && !tv->tv_usec) ? -1 :
+					      rs_convert_timeout(tv);
 			if (ret >= 0) {
 				rs->rcvtimeo_ms = ret;
 				ret = 0;
 			}
 			break;
-		case SO_SNDTIMEO:
+		}
+		case SO_SNDTIMEO: {
+			const struct timeval *tv = (struct timeval *) optval;
 			if (optlen < sizeof(struct timeval)) {
 				ret = ERR(EINVAL);
 				break;
 			}
-			ret = rs_timeval_to_ms((struct timeval *) optval);
+			/* As with sockets, a zero timeval means block indefinitely. */
+			ret = (!tv->tv_sec && !tv->tv_usec) ? -1 :
+					      rs_convert_timeout(tv);
 			if (ret >= 0) {
 				rs->sndtimeo_ms = ret;
 				ret = 0;
 			}
 			break;
+		}
 		default:
 			break;
 		}
