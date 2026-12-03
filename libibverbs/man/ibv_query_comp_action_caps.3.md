@@ -54,6 +54,8 @@ struct ibv_comp_action_caps {
 	uint32_t max_cntr_actions;
 	uint32_t cntr_supported_qp_attach_ops;
 	uint32_t cntr_supported_wr_trigger_ops;
+	uint32_t max_mem_actions;
+	uint32_t mem_supported_wr_trigger_ops;
 };
 ```
 
@@ -91,6 +93,14 @@ struct ibv_comp_action_caps {
 :	A bitmask of **ibv_comp_action_op** values indicating which completion
 	events of a work request can trigger a counter action it names. 0 if
 	counter actions cannot be triggered by work requests.
+
+*max_mem_actions*
+:	The maximum number of memory completion actions that can be created.
+	0 if memory completion actions are not supported.
+
+*mem_supported_wr_trigger_ops*
+:	A bitmask of **ibv_comp_action_op** values indicating which completion
+	events of a work request can trigger a memory action it names.
 
 The **ibv_comp_action_op** values are described below.
 

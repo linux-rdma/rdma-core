@@ -2185,6 +2185,7 @@ enum ibv_comp_action_op {
 
 enum ibv_comp_action_type {
 	IBV_COMP_ACTION_TYPE_CNTR	= 1 << 0,
+	IBV_COMP_ACTION_TYPE_MEM	= 1 << 1,
 };
 
 enum ibv_comp_action_cap_flags {
@@ -2199,6 +2200,8 @@ struct ibv_comp_action_caps {
 	uint32_t max_cntr_actions;
 	uint32_t cntr_supported_qp_attach_ops; /* Bitmask of ibv_comp_action_op */
 	uint32_t cntr_supported_wr_trigger_ops; /* Bitmask of ibv_comp_action_op */
+	uint32_t max_mem_actions;
+	uint32_t mem_supported_wr_trigger_ops; /* Bitmask of ibv_comp_action_op */
 };
 
 struct ibv_comp_action {
@@ -2234,6 +2237,24 @@ struct ibv_comp_cntr_init_attr {
 struct ibv_qp_attach_comp_cntr_attr {
 	uint32_t comp_mask; /* Compatibility mask */
 	uint32_t op_mask; /* Bitmask of ibv_qp_attach_comp_cntr_op */
+};
+
+struct ibv_comp_mem_action {
+	struct ibv_comp_action comp_action;
+};
+
+enum ibv_comp_mem_action_modify_type {
+	IBV_COMP_MEM_ACTION_SET_INITIATOR_OFF_VAL,
+};
+
+struct ibv_comp_mem_action_init_attr {
+	uint32_t comp_mask; /* Compatibility mask */
+	uint32_t flags;
+	struct ibv_buf *buf; /* Handle from ibv_alloc_buf() or ibv_alloc_user_buf() */
+	uint64_t offset; /* Start of the target memory within buf */
+	uint64_t length;
+	uint32_t modify_size;
+	enum ibv_comp_mem_action_modify_type modify_type;
 };
 
 struct ibv_qp_attach_comp_action_attr {
@@ -3242,6 +3263,15 @@ int ibv_read_comp_cntr(struct ibv_comp_cntr *comp_cntr, uint64_t *value);
  * @value: Output pointer to store the current error count.
  */
 int ibv_read_err_comp_cntr(struct ibv_comp_cntr *comp_cntr, uint64_t *value);
+
+/**
+ * ibv_create_comp_mem_action - Create a memory completion action
+ * @context: Device context to create the action on.
+ * @attr: Attributes for the memory completion action.
+ */
+struct ibv_comp_mem_action *
+ibv_create_comp_mem_action(struct ibv_context *context,
+			   struct ibv_comp_mem_action_init_attr *attr);
 
 /**
  * ibv_destroy_comp_action - Destroy a completion action

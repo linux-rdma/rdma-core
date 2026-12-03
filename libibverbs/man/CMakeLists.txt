@@ -123,6 +123,7 @@ rdma_alias_man_pages(
   ibv_create_flow.3 ibv_destroy_flow.3
   ibv_create_flow_action.3 ibv_destroy_flow_action.3
   ibv_create_flow_action.3 ibv_modify_flow_action.3
+  ibv_create_comp_action.3 ibv_create_comp_mem_action.3
   ibv_create_comp_action.3 ibv_destroy_comp_action.3
   ibv_create_qp.3 ibv_destroy_qp.3
   ibv_create_rwq_ind_table.3 ibv_destroy_rwq_ind_table.3
