@@ -991,6 +991,8 @@ enum ibv_qp_create_send_ops_flags {
 	IBV_QP_EX_WITH_TSO			= 1 << 10,
 	IBV_QP_EX_WITH_FLUSH			= 1 << 11,
 	IBV_QP_EX_WITH_ATOMIC_WRITE		= 1 << 12,
+	IBV_QP_EX_WITH_COMP_ACTION		= 1 << 13,
+	IBV_QP_EX_WITH_COMP_ACTION_WITH_DATA	= 1 << 14,
 };
 
 struct ibv_rx_hash_conf {
@@ -1388,6 +1390,17 @@ struct ibv_qp_ex {
 	void (*wr_flush)(struct ibv_qp_ex *qp, uint32_t rkey,
 			 uint64_t remote_addr, size_t len, uint8_t type,
 			 uint8_t level);
+
+	void (*wr_set_local_comp_action)(struct ibv_qp_ex *qp,
+					 uint32_t trigger_id);
+	void (*wr_set_remote_comp_action)(struct ibv_qp_ex *qp,
+					  uint32_t trigger_id);
+	void (*wr_set_local_comp_action_with_data)(struct ibv_qp_ex *qp,
+						   uint32_t trigger_id,
+						   uint64_t data);
+	void (*wr_set_remote_comp_action_with_data)(struct ibv_qp_ex *qp,
+						    uint32_t trigger_id,
+						    uint64_t data);
 };
 
 struct ibv_qp_ex *ibv_qp_to_qp_ex(struct ibv_qp *qp);
@@ -1500,6 +1513,32 @@ static inline void ibv_wr_set_sge_list(struct ibv_qp_ex *qp, size_t num_sge,
 				       const struct ibv_sge *sg_list)
 {
 	qp->wr_set_sge_list(qp, num_sge, sg_list);
+}
+
+static inline void ibv_wr_set_local_comp_action(struct ibv_qp_ex *qp,
+						uint32_t trigger_id)
+{
+	qp->wr_set_local_comp_action(qp, trigger_id);
+}
+
+static inline void ibv_wr_set_remote_comp_action(struct ibv_qp_ex *qp,
+						 uint32_t trigger_id)
+{
+	qp->wr_set_remote_comp_action(qp, trigger_id);
+}
+
+static inline void ibv_wr_set_local_comp_action_with_data(struct ibv_qp_ex *qp,
+							  uint32_t trigger_id,
+							  uint64_t data)
+{
+	qp->wr_set_local_comp_action_with_data(qp, trigger_id, data);
+}
+
+static inline void ibv_wr_set_remote_comp_action_with_data(struct ibv_qp_ex *qp,
+							   uint32_t trigger_id,
+							   uint64_t data)
+{
+	qp->wr_set_remote_comp_action_with_data(qp, trigger_id, data);
 }
 
 static inline void ibv_wr_start(struct ibv_qp_ex *qp)
@@ -2148,15 +2187,25 @@ enum ibv_comp_action_type {
 	IBV_COMP_ACTION_TYPE_CNTR	= 1 << 0,
 };
 
+enum ibv_comp_action_cap_flags {
+	IBV_COMP_ACTION_CAP_WR_TRIGGER			= 1 << 0,
+	IBV_COMP_ACTION_CAP_WR_TRIGGER_WITH_DATA	= 1 << 1,
+};
+
 struct ibv_comp_action_caps {
 	uint32_t comp_mask; /* Compatibility mask */
+	uint32_t cap_flags; /* Bitmask of ibv_comp_action_cap_flags */
+	uint32_t max_trigger_ids;
 	uint32_t max_cntr_actions;
 	uint32_t cntr_supported_qp_attach_ops; /* Bitmask of ibv_comp_action_op */
+	uint32_t cntr_supported_wr_trigger_ops; /* Bitmask of ibv_comp_action_op */
 };
 
 struct ibv_comp_action {
 	struct ibv_context *context;
+	struct ibv_pd *pd; /* Set by ibv_comp_action_enable_wr_trigger() */
 	uint32_t handle;
+	uint32_t trigger_id; /* Set by ibv_comp_action_enable_wr_trigger() */
 	enum ibv_comp_action_type type;
 };
 
@@ -2190,6 +2239,12 @@ struct ibv_qp_attach_comp_cntr_attr {
 struct ibv_qp_attach_comp_action_attr {
 	uint32_t comp_mask; /* Compatibility mask */
 	uint32_t op_mask; /* Bitmask of ibv_comp_action_op */
+};
+
+struct ibv_comp_action_wr_trigger_attr {
+	uint32_t comp_mask; /* Compatibility mask */
+	uint32_t flags;
+	struct ibv_pd *pd; /* Protection domain of the action */
 };
 
 enum ibv_parent_domain_init_attr_mask {
@@ -3193,6 +3248,17 @@ int ibv_read_err_comp_cntr(struct ibv_comp_cntr *comp_cntr, uint64_t *value);
  * @comp_action: The completion action to destroy.
  */
 int ibv_destroy_comp_action(struct ibv_comp_action *comp_action);
+
+/**
+ * ibv_comp_action_enable_wr_trigger - Allow work requests to trigger an action
+ * @comp_action: The completion action.
+ * @attr: WR trigger attributes.
+ *
+ * Associates the action with a protection domain and allocates the trigger ID
+ * that work requests use to name the action. Can be called once per action.
+ */
+int ibv_comp_action_enable_wr_trigger(struct ibv_comp_action *comp_action,
+				      struct ibv_comp_action_wr_trigger_attr *attr);
 
 /**
  * ibv_create_srq - Creates a SRQ associated with the specified protection

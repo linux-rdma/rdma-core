@@ -44,12 +44,22 @@ QP trigger
 	and is performed on completions of the selected operation types on
 	that QP.
 
+WR trigger
+:	The action is performed when a work request that names it completes,
+	at the initiator or at the target. This is useful mainly for transports
+	that complete work requests out of order, where a completion count
+	alone does not tell which requests have completed. See
+	**ibv_comp_action_enable_wr_trigger**(3).
+
 The action types, triggers and limits supported by the device are reported by
 **ibv_query_comp_action_caps**(3).
 
 **ibv_destroy_comp_action**() releases all resources associated with the
 completion action *comp_action*. For a counter action, this is equivalent to
-**ibv_destroy_comp_cntr**(3). The action must not be attached to any QP.
+**ibv_destroy_comp_cntr**(3). The action must not be attached to any QP. If a
+WR trigger is enabled, its trigger ID is released as well. Destroying an action
+while work requests that name it are in flight is racy, and those work
+requests may complete with an error.
 
 # ARGUMENTS
 
@@ -62,7 +72,9 @@ enum ibv_comp_action_type {
 
 struct ibv_comp_action {
 	struct ibv_context *context;
+	struct ibv_pd *pd;
 	uint32_t handle;
+	uint32_t trigger_id;
 	enum ibv_comp_action_type type;
 };
 ```
@@ -70,8 +82,16 @@ struct ibv_comp_action {
 *context*
 :	Device context associated with the completion action.
 
+*pd*
+:	Protection domain of the action. Set by
+	**ibv_comp_action_enable_wr_trigger**(3), NULL before.
+
 *handle*
 :	Kernel object handle for the completion action.
+
+*trigger_id*
+:	Identifier that work requests use to name the action. Set by
+	**ibv_comp_action_enable_wr_trigger**(3).
 
 *type*
 :	The action type.
@@ -90,6 +110,7 @@ EBUSY
 # SEE ALSO
 
 **ibv_query_comp_action_caps**(3), **ibv_qp_attach_comp_action**(3),
+**ibv_comp_action_enable_wr_trigger**(3), **ibv_wr_post**(3),
 **ibv_create_comp_cntr**(3)
 
 # AUTHORS

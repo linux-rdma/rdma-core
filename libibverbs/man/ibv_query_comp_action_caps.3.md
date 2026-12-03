@@ -42,15 +42,39 @@ enum ibv_comp_action_op {
 	IBV_COMP_ACTION_OP_REMOTE_RDMA_WRITE_IMM	= 1 << 6,
 };
 
+enum ibv_comp_action_cap_flags {
+	IBV_COMP_ACTION_CAP_WR_TRIGGER			= 1 << 0,
+	IBV_COMP_ACTION_CAP_WR_TRIGGER_WITH_DATA	= 1 << 1,
+};
+
 struct ibv_comp_action_caps {
 	uint32_t comp_mask;
+	uint32_t cap_flags;
+	uint32_t max_trigger_ids;
 	uint32_t max_cntr_actions;
 	uint32_t cntr_supported_qp_attach_ops;
+	uint32_t cntr_supported_wr_trigger_ops;
 };
 ```
 
 *comp_mask*
 :	Compatibility mask.
+
+*cap_flags*
+:	A bitmask of **ibv_comp_action_cap_flags** values indicating general
+	completion action capabilities of the device:
+
+**IBV_COMP_ACTION_CAP_WR_TRIGGER**
+:	Work requests posted on this device can name completion actions, using
+	the setters without data described in **ibv_wr_post**(3).
+
+**IBV_COMP_ACTION_CAP_WR_TRIGGER_WITH_DATA**
+:	Work requests posted on this device can name completion actions using
+	the setters with data.
+
+*max_trigger_ids*
+:	The maximum number of trigger IDs that can be allocated with
+	**ibv_comp_action_enable_wr_trigger**(3), shared by all action types.
 
 *max_cntr_actions*
 :	The maximum number of counter completion actions. Every completion
@@ -62,6 +86,11 @@ struct ibv_comp_action_caps {
 	events can trigger a counter action attached to a QP with
 	**ibv_qp_attach_comp_action**(3). 0 if counter actions cannot be
 	attached to a QP.
+
+*cntr_supported_wr_trigger_ops*
+:	A bitmask of **ibv_comp_action_op** values indicating which completion
+	events of a work request can trigger a counter action it names. 0 if
+	counter actions cannot be triggered by work requests.
 
 The **ibv_comp_action_op** values are described below.
 
@@ -99,6 +128,7 @@ EOPNOTSUPP
 # SEE ALSO
 
 **ibv_create_comp_action**(3), **ibv_qp_attach_comp_action**(3),
+**ibv_comp_action_enable_wr_trigger**(3), **ibv_wr_post**(3),
 **ibv_create_comp_cntr**(3), **ibv_query_comp_cntr_caps**(3)
 
 # AUTHORS
