@@ -2134,9 +2134,37 @@ struct ibv_comp_cntr_caps {
 	uint32_t supported_qp_attach_ops; /* Bitmask of ibv_qp_attach_comp_cntr_op */
 };
 
+enum ibv_comp_action_op {
+	IBV_COMP_ACTION_OP_SEND				= 1 << 0,
+	IBV_COMP_ACTION_OP_RECV				= 1 << 1,
+	IBV_COMP_ACTION_OP_RDMA_READ			= 1 << 2,
+	IBV_COMP_ACTION_OP_REMOTE_RDMA_READ		= 1 << 3,
+	IBV_COMP_ACTION_OP_RDMA_WRITE			= 1 << 4,
+	IBV_COMP_ACTION_OP_REMOTE_RDMA_WRITE		= 1 << 5,
+	IBV_COMP_ACTION_OP_REMOTE_RDMA_WRITE_IMM	= 1 << 6,
+};
+
+enum ibv_comp_action_type {
+	IBV_COMP_ACTION_TYPE_CNTR	= 1 << 0,
+};
+
+struct ibv_comp_action_caps {
+	uint32_t comp_mask; /* Compatibility mask */
+	uint32_t max_cntr_actions;
+	uint32_t cntr_supported_qp_attach_ops; /* Bitmask of ibv_comp_action_op */
+};
+
+struct ibv_comp_action {
+	struct ibv_context *context;
+	uint32_t handle;
+	enum ibv_comp_action_type type;
+};
+
 struct ibv_comp_cntr {
 	struct ibv_context *context;
 	uint32_t handle;
+	/* Valid with IBV_COMP_CNTR_INIT_ATTR_COMP_ACTION */
+	struct ibv_comp_action comp_action;
 };
 
 enum ibv_comp_cntr_type {
@@ -2144,8 +2172,12 @@ enum ibv_comp_cntr_type {
 	IBV_COMP_CNTR_TYPE_BYTES,
 };
 
+enum ibv_comp_cntr_init_attr_mask {
+	IBV_COMP_CNTR_INIT_ATTR_COMP_ACTION	= 1 << 0,
+};
+
 struct ibv_comp_cntr_init_attr {
-	uint32_t comp_mask; /* Compatibility mask */
+	uint32_t comp_mask; /* Bitmask of ibv_comp_cntr_init_attr_mask */
 	enum ibv_comp_cntr_type type;
 	uint32_t flags;
 };
@@ -2153,6 +2185,11 @@ struct ibv_comp_cntr_init_attr {
 struct ibv_qp_attach_comp_cntr_attr {
 	uint32_t comp_mask; /* Compatibility mask */
 	uint32_t op_mask; /* Bitmask of ibv_qp_attach_comp_cntr_op */
+};
+
+struct ibv_qp_attach_comp_action_attr {
+	uint32_t comp_mask; /* Compatibility mask */
+	uint32_t op_mask; /* Bitmask of ibv_comp_action_op */
 };
 
 enum ibv_parent_domain_init_attr_mask {
@@ -3080,6 +3117,21 @@ static inline int ibv_query_comp_cntr_caps(struct ibv_context *context,
 	return _ibv_query_comp_cntr_caps(context, caps, sizeof(*caps));
 }
 
+int _ibv_query_comp_action_caps(struct ibv_context *context,
+				struct ibv_comp_action_caps *caps,
+				size_t caps_size);
+
+/**
+ * ibv_query_comp_action_caps - Query completion action capabilities
+ * @context: Device context.
+ * @caps: Output capabilities struct.
+ */
+static inline int ibv_query_comp_action_caps(struct ibv_context *context,
+					     struct ibv_comp_action_caps *caps)
+{
+	return _ibv_query_comp_action_caps(context, caps, sizeof(*caps));
+}
+
 /**
  * ibv_create_comp_cntr - Create a completion counter
  * @context: Device context to create the counter on.
@@ -3135,6 +3187,12 @@ int ibv_read_comp_cntr(struct ibv_comp_cntr *comp_cntr, uint64_t *value);
  * @value: Output pointer to store the current error count.
  */
 int ibv_read_err_comp_cntr(struct ibv_comp_cntr *comp_cntr, uint64_t *value);
+
+/**
+ * ibv_destroy_comp_action - Destroy a completion action
+ * @comp_action: The completion action to destroy.
+ */
+int ibv_destroy_comp_action(struct ibv_comp_action *comp_action);
 
 /**
  * ibv_create_srq - Creates a SRQ associated with the specified protection
@@ -3493,6 +3551,16 @@ ibv_modify_qp_rate_limit(struct ibv_qp *qp,
  */
 int ibv_qp_attach_comp_cntr(struct ibv_qp *qp, struct ibv_comp_cntr *comp_cntr,
 			    struct ibv_qp_attach_comp_cntr_attr *attr);
+
+/**
+ * ibv_qp_attach_comp_action - Attach a completion action to a QP
+ * @qp: The queue pair whose completions trigger the action.
+ * @comp_action: The completion action to attach.
+ * @attr: Attach attributes.
+ */
+int ibv_qp_attach_comp_action(struct ibv_qp *qp,
+			      struct ibv_comp_action *comp_action,
+			      struct ibv_qp_attach_comp_action_attr *attr);
 
 /**
  * ibv_query_qp_data_in_order - Checks whether the data is guaranteed to be
