@@ -165,6 +165,13 @@ class SysfsDevice(object):
                 raise CommandError(
                     f"Cannot read sysfs path: {e.filename}. Are you root?"
                 )
+            except OSError:
+                if k != "vpd":
+                    raise
+                # A device can have the VPD capability but no VPD that the
+                # kernel can access, e.g. ENODEV for a missing VPD EEPROM.
+                # Treat it like a device without VPD.
+                self.data[k] = None
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> SysfsDevice:
