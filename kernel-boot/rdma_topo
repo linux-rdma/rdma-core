@@ -1285,9 +1285,10 @@ class PCITopo(object):
         if not cx_dma.vpd_v3:
             raise TopoUnexpectedError(f"CX DMA function {cx_dma} does not have a VPD V3 UUID")
 
-        # The DMA and NIC functions are matched using the UUID from the VPD
-        cx_fns = self.vpd_v3s.get(cx_dma.vpd_v3)
-        if cx_fns is None:
+        # The DMA and NIC functions are matched using the UUID from the VPD. The
+        # functions with this UUID include the DMA function itself.
+        cx_fns = self.vpd_v3s[cx_dma.vpd_v3] - {cx_dma}
+        if not cx_fns:
             raise TopoUnexpectedError(
                 f"CX DMA function {cx_dma} does not have a matching NIC function, V3 UUID matching failed"
             )
