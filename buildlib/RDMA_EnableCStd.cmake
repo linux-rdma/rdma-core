@@ -143,7 +143,15 @@ int main(void)
   RDMA_Check_C_Compiles(HAVE_LS64 "${LS64_CHECK_PROGRAM}" "-march=armv8-a+ls64")
 
   if (HAVE_LS64)
-    set(LS64_FLAGS "-march=armv8-a+ls64" PARENT_SCOPE)
+    set(LS64_FLAGS "-march=armv8-a+ls64")
+
+    set(CMAKE_REQUIRED_DEFINITIONS "${LS64_FLAGS}")
+    RDMA_Check_C_Compiles(HAVE_LS64_LINK "${LS64_CHECK_PROGRAM}")
+    if (NOT HAVE_LS64_LINK)
+      set(LS64_FLAGS "${LS64_FLAGS} -fno-lto")
+    endif()
+
+    set(LS64_FLAGS "${LS64_FLAGS}" PARENT_SCOPE)
     set(${TO_VAR} TRUE PARENT_SCOPE)
   else()
     set(${TO_VAR} FALSE PARENT_SCOPE)
