@@ -319,6 +319,8 @@ struct ds_qp {
 	struct ibv_mr	  *rmr;
 	uint8_t		  *sbuf;
 	uint8_t		  *rbuf;
+	struct ibv_buf	  *sbuf_ibv;
+	struct ibv_buf	  *rbuf_ibv;
 
 	int		  cq_armed;
 	uint16_t	  smsg_free_cnt;
@@ -358,6 +360,7 @@ struct rsocket {
 			void		  *target_buffer_list;
 			volatile struct rs_sge	  *target_sgl;
 			struct rs_iomap   *target_iomap;
+			struct ibv_buf	  *target_ibv;
 
 			int		  rbuf_msg_index;
 			int		  rbuf_bytes_avail;
@@ -365,11 +368,13 @@ struct rsocket {
 			int		  rbuf_offset;
 			struct ibv_mr	  *rmr;
 			uint8_t		  *rbuf;
+			struct ibv_buf	  *rbuf_ibv;
 
 			int		  sbuf_bytes_avail;
 			struct ibv_mr	  *smr;
 			struct ibv_sge	  ssgl[2];
 			uint8_t		  *sbuf;
+			struct ibv_buf	  *sbuf_ibv;
 		};
 		/* datagram */
 		struct {
@@ -472,23 +477,69 @@ static void read_all(int fd, void *msg, size_t len)
 	assert(rc == len);
 }
 
-/**
- * Allocates entire pages for registered allocations so that MADV_DONTFORK will
- * not unmap valid memory in the child process when IBV_FORKSAFE is enabled.
+/*
+ * Allocates entire pages so that MADV_DONTFORK will not unmap valid memory in
+ * the child process when IBV_FORKSAFE is enabled. Uses ibv_alloc_buf() only
+ * when cm_id->pd is a CoCo parent domain so non-CoCo paths keep posix_memalign.
+ * The buffer is zeroed, as forksafe_alloc() did, since ibv_alloc_buf() does
+ * not guarantee zero-initialized memory.
  */
-static void *forksafe_alloc(size_t len)
+static void *rs_alloc_buf(struct rdma_cm_id *cm_id, size_t len,
+			  struct ibv_buf **buf)
 {
 	long pagesize = sysconf(_SC_PAGESIZE);
 	void *ptr;
-	int ret;
 
-	len = ((len + pagesize - 1) / pagesize) * pagesize;
-	ret = posix_memalign(&ptr, pagesize, len);
-	if (ret)
+	*buf = NULL;
+	if (!len) {
+		errno = EINVAL;
 		return NULL;
+	}
 
-	memset(ptr, 0, len);
+	if (pagesize > 0) {
+		size_t ps = (size_t)pagesize;
+
+		if (len > SIZE_MAX - (ps - 1)) {
+			errno = ENOMEM;
+			return NULL;
+		}
+		len = ((len + (ps - 1)) / ps) * ps;
+	}
+
+	if (ucma_is_coco_pd(cm_id, cm_id->pd)) {
+		ptr = ibv_alloc_buf(cm_id->pd, len, buf);
+	} else if (pagesize > 0) {
+		int ret = posix_memalign(&ptr, (size_t)pagesize, len);
+
+		if (ret) {
+			errno = ret;
+			return NULL;
+		}
+	} else {
+		ptr = malloc(len);
+	}
+
+	if (ptr)
+		memset(ptr, 0, len);
 	return ptr;
+}
+
+static struct ibv_mr *rs_reg_buf(struct rdma_cm_id *cm_id,
+				 struct ibv_buf *buf, void *addr,
+				 size_t len, int access)
+{
+	if (buf)
+		return ibv_reg_buf_mr(cm_id->pd, buf, addr, len, access);
+
+	return ibv_reg_mr(cm_id->pd, addr, len, access);
+}
+
+static void rs_free_buf(void *ptr, struct ibv_buf *buf)
+{
+	if (buf)
+		ibv_free_buf(buf);
+	else
+		free(ptr);
 }
 
 static uint64_t rs_time_us(void)
@@ -799,21 +850,25 @@ static int rs_init_bufs(struct rsocket *rs)
 	total_sbuf_size = rs->sbuf_size;
 	if (rs->sq_inline < RS_MAX_CTRL_MSG)
 		total_sbuf_size += RS_MAX_CTRL_MSG * RS_QP_CTRL_SIZE;
-	rs->sbuf = forksafe_alloc(total_sbuf_size);
+	rs->sbuf = rs_alloc_buf(rs->cm_id, total_sbuf_size, &rs->sbuf_ibv);
 	if (!rs->sbuf)
-		return ERR(ENOMEM);
+		return -1;
 
-	rs->smr = rdma_reg_msgs(rs->cm_id, rs->sbuf, total_sbuf_size);
+	rs->smr = rs_reg_buf(rs->cm_id, rs->sbuf_ibv, rs->sbuf,
+			     total_sbuf_size, IBV_ACCESS_LOCAL_WRITE);
 	if (!rs->smr)
 		return -1;
 
 	len = sizeof(*rs->target_sgl) * RS_SGL_SIZE +
 	      sizeof(*rs->target_iomap) * rs->target_iomap_size;
-	rs->target_buffer_list = forksafe_alloc(len);
+	rs->target_buffer_list = rs_alloc_buf(rs->cm_id, len, &rs->target_ibv);
 	if (!rs->target_buffer_list)
-		return ERR(ENOMEM);
+		return -1;
 
-	rs->target_mr = rdma_reg_write(rs->cm_id, rs->target_buffer_list, len);
+	rs->target_mr = rs_reg_buf(rs->cm_id, rs->target_ibv,
+				   rs->target_buffer_list, len,
+				   IBV_ACCESS_LOCAL_WRITE |
+				   IBV_ACCESS_REMOTE_WRITE);
 	if (!rs->target_mr)
 		return -1;
 
@@ -824,11 +879,14 @@ static int rs_init_bufs(struct rsocket *rs)
 	total_rbuf_size = rs->rbuf_size;
 	if (rs->opts & RS_OPT_MSG_SEND)
 		total_rbuf_size += rs->rq_size * RS_MSG_SIZE;
-	rs->rbuf = forksafe_alloc(total_rbuf_size);
+	rs->rbuf = rs_alloc_buf(rs->cm_id, total_rbuf_size, &rs->rbuf_ibv);
 	if (!rs->rbuf)
-		return ERR(ENOMEM);
+		return -1;
 
-	rs->rmr = rdma_reg_write(rs->cm_id, rs->rbuf, total_rbuf_size);
+	rs->rmr = rs_reg_buf(rs->cm_id, rs->rbuf_ibv, rs->rbuf,
+			     total_rbuf_size,
+			     IBV_ACCESS_LOCAL_WRITE |
+			     IBV_ACCESS_REMOTE_WRITE);
 	if (!rs->rmr)
 		return -1;
 
@@ -850,9 +908,9 @@ static int ds_init_bufs(struct ds_qp *qp)
 	if (!qp->rs->sq_size)
 		return ERR(EINVAL);
 
-	qp->sbuf = forksafe_alloc(qp->rs->sbuf_size);
+	qp->sbuf = rs_alloc_buf(qp->cm_id, qp->rs->sbuf_size, &qp->sbuf_ibv);
 	if (!qp->sbuf)
-		return ERR(ENOMEM);
+		return -1;
 
 	qp->smsg_free = calloc(qp->rs->sq_size, sizeof(*qp->smsg_free));
 	if (!qp->smsg_free)
@@ -864,16 +922,20 @@ static int ds_init_bufs(struct ds_qp *qp)
 		qp->smsg_free[i] = i;
 	qp->smsg_free_cnt = qp->rs->sq_size;
 
-	qp->rbuf = forksafe_alloc(qp->rs->rbuf_size + sizeof(struct ibv_grh));
+	qp->rbuf = rs_alloc_buf(qp->cm_id,
+				qp->rs->rbuf_size + sizeof(struct ibv_grh),
+				&qp->rbuf_ibv);
 	if (!qp->rbuf)
-		return ERR(ENOMEM);
+		return -1;
 
-	qp->smr = rdma_reg_msgs(qp->cm_id, qp->sbuf, qp->rs->sbuf_size);
+	qp->smr = rs_reg_buf(qp->cm_id, qp->sbuf_ibv, qp->sbuf,
+			     qp->rs->sbuf_size, IBV_ACCESS_LOCAL_WRITE);
 	if (!qp->smr)
 		return -1;
 
-	qp->rmr = rdma_reg_msgs(qp->cm_id, qp->rbuf, qp->rs->rbuf_size +
-						     sizeof(struct ibv_grh));
+	qp->rmr = rs_reg_buf(qp->cm_id, qp->rbuf_ibv, qp->rbuf,
+			     qp->rs->rbuf_size + sizeof(struct ibv_grh),
+			     IBV_ACCESS_LOCAL_WRITE);
 	if (!qp->rmr)
 		return -1;
 
@@ -1063,13 +1125,13 @@ static void ds_free_qp(struct ds_qp *qp)
 	if (qp->sbuf) {
 		if (qp->smr)
 			rdma_dereg_mr(qp->smr);
-		free(qp->sbuf);
+		rs_free_buf(qp->sbuf, qp->sbuf_ibv);
 	}
 
 	if (qp->rbuf) {
 		if (qp->rmr)
 			rdma_dereg_mr(qp->rmr);
-		free(qp->rbuf);
+		rs_free_buf(qp->rbuf, qp->rbuf_ibv);
 	}
 
 	if (qp->cm_id)
@@ -1135,19 +1197,19 @@ static void rs_free(struct rsocket *rs)
 	if (rs->sbuf) {
 		if (rs->smr)
 			rdma_dereg_mr(rs->smr);
-		free(rs->sbuf);
+		rs_free_buf(rs->sbuf, rs->sbuf_ibv);
 	}
 
 	if (rs->rbuf) {
 		if (rs->rmr)
 			rdma_dereg_mr(rs->rmr);
-		free(rs->rbuf);
+		rs_free_buf(rs->rbuf, rs->rbuf_ibv);
 	}
 
 	if (rs->target_buffer_list) {
 		if (rs->target_mr)
 			rdma_dereg_mr(rs->target_mr);
-		free(rs->target_buffer_list);
+		rs_free_buf(rs->target_buffer_list, rs->target_ibv);
 	}
 
 	if (rs->cm_id)
