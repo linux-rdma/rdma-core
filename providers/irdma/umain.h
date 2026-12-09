@@ -4,6 +4,7 @@
 #define IRDMA_UMAIN_H
 
 #include <inttypes.h>
+#include <stdatomic.h>
 #include <stddef.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -46,6 +47,18 @@ struct irdma_upd {
 	void *arm_cq_page;
 	void *arm_cq;
 	uint32_t pd_id;
+	atomic_int refcount;
+	bool is_parent_domain;
+};
+
+struct irdma_parent_domain {
+	struct irdma_upd base_pd;
+	struct irdma_upd *orig_pd;
+	struct ibv_dmabuf_heap *dmabuf_heap;
+};
+
+struct irdma_buf {
+	struct ibv_buf ibv_buf;
 };
 
 struct irdma_uvcontext {
@@ -64,7 +77,7 @@ struct irdma_cq_buf {
 	struct list_node list;
 	struct irdma_cq_uk cq;
 	struct verbs_mr vmr;
-	size_t buf_size;
+	struct irdma_buf cq_buf;
 };
 
 struct irdma_usrq {
@@ -72,15 +85,16 @@ struct irdma_usrq {
 	struct verbs_mr vmr;
 	pthread_spinlock_t lock;
 	struct irdma_srq_uk srq;
-	size_t buf_size;
+	struct irdma_buf srq_buf;
 };
 
 struct irdma_ucq {
 	struct verbs_cq verbs_cq;
 	struct verbs_mr vmr;
 	struct verbs_mr vmr_shadow_area;
+	struct irdma_buf cq_buf;
+	struct irdma_buf shadow_buf;
 	pthread_spinlock_t lock;
-	size_t buf_size;
 	bool is_armed;
 	bool skip_arm;
 	bool arm_sol;
@@ -94,11 +108,11 @@ struct irdma_ucq {
 };
 
 struct irdma_uqp {
-	struct ibv_qp ibv_qp;
+	struct verbs_qp verbs_qp;
 	struct irdma_ucq *send_cq;
 	struct irdma_ucq *recv_cq;
 	struct verbs_mr vmr;
-	size_t buf_size;
+	struct irdma_buf sq_buf;
 	uint32_t irdma_drv_opt;
 	pthread_spinlock_t lock;
 	uint16_t sq_sig_all;
@@ -123,7 +137,11 @@ int irdma_uquery_device_ex(struct ibv_context *context,
 int irdma_uquery_port(struct ibv_context *context, uint8_t port,
 		      struct ibv_port_attr *attr);
 struct ibv_pd *irdma_ualloc_pd(struct ibv_context *context);
+struct ibv_pd *irdma_ualloc_parent_domain(struct ibv_context *context,
+					  struct ibv_parent_domain_init_attr *attr);
 int irdma_ufree_pd(struct ibv_pd *pd);
+void *irdma_ualloc_buf(struct ibv_pd *pd, size_t size, struct ibv_buf **buf);
+void irdma_ufree_buf(struct ibv_buf *buf);
 struct ibv_mr *irdma_ureg_mr(struct ibv_pd *pd, void *addr, size_t length,
 			     uint64_t hca_va, int access);
 struct ibv_mr *irdma_ureg_mr_dmabuf(struct ibv_pd *pd, uint64_t offset,
@@ -178,4 +196,17 @@ void irdma_async_event(struct ibv_context *context,
 void irdma_set_hw_attrs(struct irdma_hw_attrs *attrs);
 void *irdma_mmap(int fd, off_t offset);
 void irdma_munmap(void *map);
+static inline struct irdma_parent_domain *to_iparent_domain(struct ibv_pd *pd)
+{
+	struct irdma_upd *upd;
+
+	if (!pd)
+		return NULL;
+
+	upd = container_of(pd, struct irdma_upd, ibv_pd);
+	if (!upd->is_parent_domain)
+		return NULL;
+
+	return container_of(upd, struct irdma_parent_domain, base_pd);
+}
 #endif /* IRDMA_UMAIN_H */
