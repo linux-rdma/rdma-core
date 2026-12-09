@@ -1,0 +1,65 @@
+# Maintainer: NVIDIA <networking-support@nvidia.com>
+pkgname=rdma-core
+pkgver=67.0
+pkgrel=0
+pkgdesc="RDMA core userspace libraries and daemons"
+url="https://github.com/linux-rdma/rdma-core"
+license="GPL-2.0-only OR BSD-2-Clause"
+arch="all !s390x" # s390x ftbfs
+options="!check" # tests are for installation
+depends="bash pciutils perl python3" # the scripts need these
+depends_dev="$pkgname=$pkgver-r$pkgrel linux-headers"
+makedepends="
+	cmake
+	eudev-dev
+	libdrm-dev
+	libnl3-dev
+	py3-docutils
+	samurai
+	"
+subpackages="$pkgname-libs $pkgname-dev $pkgname-doc $pkgname-openrc $pkgname-udev:udev:all"
+builddir="${startdir%/*}"
+
+# A release comes with the Markdown man pages prebuilt, a checkout does not
+if [ ! -d "$builddir"/buildlib/pandoc-prebuilt ]; then
+	case "$CARCH" in
+	aarch64|x86_64) makedepends="$makedepends pandoc-cli" ;;
+	*) _noman="-DNO_MAN_PAGES=1" ;; # no pandoc-cli
+	esac
+fi
+
+build() {
+	CFLAGS="$CFLAGS -flto=auto -ffile-prefix-map=$builddir/=" \
+	cmake -B "$srcdir"/build -G Ninja \
+		-DCMAKE_INSTALL_SYSCONFDIR=/etc \
+		-DCMAKE_INSTALL_PREFIX=/usr \
+		-DCMAKE_INSTALL_LIBDIR=lib \
+		-DCMAKE_BUILD_TYPE=RelWithDebInfo \
+		-DCMAKE_INSTALL_RUNDIR=/run \
+		-DCMAKE_INSTALL_PERLDIR=/usr/share/perl5/vendor_perl \
+		$_noman
+	cmake --build "$srcdir"/build
+}
+
+package() {
+	DESTDIR="$pkgdir" cmake --install "$srcdir"/build
+	rm -rf "$pkgdir"/usr/lib/systemd
+
+	# OpenRC does not run the installed LSB scripts
+	install -m755 ibacm/ibacm.openrc "$pkgdir"/etc/init.d/ibacm
+	install -m755 iwpmd/iwpmd.openrc "$pkgdir"/etc/init.d/iwpmd
+	install -m755 srp_daemon/srpd.openrc "$pkgdir"/etc/init.d/srpd
+}
+
+libs() {
+	default_libs
+	amove etc/libibverbs.d usr/lib/libibverbs
+}
+
+# abuild before 3.16 has no udev()
+udev() {
+	depends=""
+	pkgdesc="$pkgdesc (udev rules)"
+	install_if="udev $pkgname=$pkgver-r$pkgrel"
+	amove usr/lib/udev
+}

@@ -1,0 +1,10 @@
+#!/sbin/openrc-run
+# SPDX-License-Identifier: (GPL-2.0 OR Linux-OpenIB)
+
+description="InfiniBand Communication Manager Assistant"
+command=/usr/sbin/ibacm
+pidfile=/run/ibacm.pid
+
+start_pre() {
+	modprobe ib_umad
+}

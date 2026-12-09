@@ -41,6 +41,11 @@ F:	*/CMakeLists.txt
 F:	*/lib*.map
 F:	buildlib/
 
+ALPINE PACKAGING
+M:	Leonid Bloch <lb.workbox@gmail.com>
+S:	Supported
+F:	alpine/
+
 DEBIAN PACKAGING
 M:	Benjamin Drung <bdrung@ubuntu.com>
 S:	Supported
