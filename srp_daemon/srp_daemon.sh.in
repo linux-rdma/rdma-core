@@ -44,7 +44,7 @@ trap_handler()
         kill -15 "${pids[@]}" > /dev/null 2>&1
         wait "${pids[@]}"
     fi
-    logger -i -t "$(basename "$0")" "killing $prog."
+    logger -t "$(basename "$0")[$$]" "killing $prog."
     /bin/rm -f "$pidfile"
     exit 0
 }
