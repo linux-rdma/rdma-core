@@ -50,7 +50,7 @@ struct mlx5dv_port {
 	uint16_t vport;
 	uint16_t vport_vhca_id;
 	uint16_t esw_owner_vhca_id;
-	uint16_t rsvd0;
+	uint16_t default_q_counter_set_id;
 	uint64_t vport_steering_icm_rx;
 	uint64_t vport_steering_icm_tx;
 	struct mlx5dv_reg reg_c0;
@@ -72,17 +72,20 @@ struct mlx5dv_port {
 
 	MLX5DV_QUERY_PORT_VPORT_REG_C0: Register C0 value used to identify egress of *vport_num*.
 
+	MLX5DV_QUERY_PORT_DEFAULT_Q_COUNTER_SET_ID: The default Q counter set of that port.
+
 *vport*
 :	The VPORT number of that port.
 
 *vport_vhca_id*
 :	The VHCA ID of *vport_num*.
 
-*rsvd0*
-:	A reserved field. Not to be used.
-
 *esw_owner_vhca_id*
 :	The E-Switch owner of *vport_num*.
+
+*default_q_counter_set_id*
+:	The ID of the Q counter set that the driver attaches by default to the
+	verbs QPs of that port.
 
 *vport_steering_ica_rx*
 :	 The ICM RX address when directing traffic.
