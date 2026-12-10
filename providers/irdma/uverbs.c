@@ -860,6 +860,38 @@ static inline void set_ib_wc_op_rq(struct irdma_cq_poll_info *cur_cqe,
 }
 
 /**
+ * irdma_set_ib_wc_op - set the ibv_wc opcode for a completion
+ * @cur_cqe: current cqe info
+ * @entry: ibv_wc object to fill in
+ */
+static void irdma_set_ib_wc_op(struct irdma_cq_poll_info *cur_cqe,
+			       struct ibv_wc *entry)
+{
+	struct irdma_qp_uk *qp = cur_cqe->qp_handle;
+
+	if (cur_cqe->q_type == IRDMA_CQE_QTYPE_SQ)
+		set_ib_wc_op_sq(cur_cqe, entry);
+	else if (qp->uk_attrs->hw_rev <= IRDMA_GEN_2)
+		set_ib_wc_op_rq(cur_cqe, entry,
+				qp->qp_caps & IRDMA_SEND_WITH_IMM ? true : false);
+	else
+		set_ib_wc_op_rq_gen_3(cur_cqe, entry);
+}
+
+/**
+ * irdma_cqe_with_inv - check if a completion carries an invalidated rkey
+ * @cur_cqe: current cqe info
+ */
+static bool irdma_cqe_with_inv(struct irdma_cq_poll_info *cur_cqe)
+{
+	struct irdma_qp_uk *qp = cur_cqe->qp_handle;
+	struct ibv_qp *ib_qp = qp->back_qp;
+
+	return cur_cqe->q_type == IRDMA_CQE_QTYPE_RQ &&
+	       ib_qp->qp_type != IBV_QPT_UD && cur_cqe->stag_invalid_set;
+}
+
+/**
  * irdma_process_cqe_ext - process current cqe for extended CQ
  * @cur_cqe - current cqe info
  */
@@ -906,20 +938,10 @@ static void irdma_process_cqe(struct ibv_wc *entry, struct irdma_cq_poll_info *c
 		entry->wc_flags |= IBV_WC_WITH_IMM;
 	}
 
-	if (cur_cqe->q_type == IRDMA_CQE_QTYPE_SQ) {
-		set_ib_wc_op_sq(cur_cqe, entry);
-	} else {
-		if (qp->uk_attrs->hw_rev <= IRDMA_GEN_2)
-			set_ib_wc_op_rq(cur_cqe, entry,
-					qp->qp_caps & IRDMA_SEND_WITH_IMM ?
-					true : false);
-		else
-			set_ib_wc_op_rq_gen_3(cur_cqe, entry);
-		if (ib_qp->qp_type != IBV_QPT_UD &&
-		    cur_cqe->stag_invalid_set) {
-			entry->invalidated_rkey = cur_cqe->inv_stag;
-			entry->wc_flags |= IBV_WC_WITH_INV;
-		}
+	irdma_set_ib_wc_op(cur_cqe, entry);
+	if (irdma_cqe_with_inv(cur_cqe)) {
+		entry->invalidated_rkey = cur_cqe->inv_stag;
+		entry->wc_flags |= IBV_WC_WITH_INV;
 	}
 
 	if (ib_qp->qp_type == IBV_QPT_UD) {
@@ -1148,33 +1170,11 @@ static enum ibv_wc_opcode irdma_wc_read_opcode(struct ibv_cq_ex *ibvcq_ex)
 {
 	struct irdma_ucq *iwucq = container_of(ibvcq_ex, struct irdma_ucq,
 					       verbs_cq.cq_ex);
+	struct ibv_wc wc = {};
 
-	switch (iwucq->cur_cqe.op_type) {
-	case IRDMA_OP_TYPE_RDMA_WRITE:
-	case IRDMA_OP_TYPE_RDMA_WRITE_SOL:
-		return IBV_WC_RDMA_WRITE;
-	case IRDMA_OP_TYPE_RDMA_READ:
-		return IBV_WC_RDMA_READ;
-	case IRDMA_OP_TYPE_SEND_SOL:
-	case IRDMA_OP_TYPE_SEND_SOL_INV:
-	case IRDMA_OP_TYPE_SEND_INV:
-	case IRDMA_OP_TYPE_SEND:
-		return IBV_WC_SEND;
-	case IRDMA_OP_TYPE_BIND_MW:
-		return IBV_WC_BIND_MW;
-	case IRDMA_OP_TYPE_ATOMIC_COMPARE_AND_SWAP:
-		return IBV_WC_COMP_SWAP;
-	case IRDMA_OP_TYPE_ATOMIC_FETCH_AND_ADD:
-		return IBV_WC_FETCH_ADD;
-	case IRDMA_OP_TYPE_REC:
-		return IBV_WC_RECV;
-	case IRDMA_OP_TYPE_REC_IMM:
-		return IBV_WC_RECV_RDMA_WITH_IMM;
-	case IRDMA_OP_TYPE_INV_STAG:
-		return IBV_WC_LOCAL_INV;
-	}
+	irdma_set_ib_wc_op(&iwucq->cur_cqe, &wc);
 
-	return 0;
+	return wc.opcode;
 }
 
 static uint32_t irdma_wc_read_vendor_err(struct ibv_cq_ex *ibvcq_ex)
@@ -1204,20 +1204,11 @@ static unsigned int irdma_wc_read_wc_flags(struct ibv_cq_ex *ibvcq_ex)
 	if (cur_cqe->imm_valid)
 		wc_flags |= IBV_WC_WITH_IMM;
 
-	if (ib_qp->qp_type == IBV_QPT_UD) {
+	if (irdma_cqe_with_inv(cur_cqe))
+		wc_flags |= IBV_WC_WITH_INV;
+
+	if (ib_qp->qp_type == IBV_QPT_UD)
 		wc_flags |= IBV_WC_GRH;
-	} else {
-		if (cur_cqe->stag_invalid_set) {
-			switch (cur_cqe->op_type) {
-			case IRDMA_OP_TYPE_REC:
-				wc_flags |= IBV_WC_WITH_INV;
-				break;
-			case IRDMA_OP_TYPE_REC_IMM:
-				wc_flags |= IBV_WC_WITH_INV;
-				break;
-			}
-		}
-	}
 
 	return wc_flags;
 }
@@ -1237,6 +1228,12 @@ static __be32 irdma_wc_read_imm_data(struct ibv_cq_ex *ibvcq_ex)
 
 	iwucq = container_of(ibvcq_ex, struct irdma_ucq, verbs_cq.cq_ex);
 	cur_cqe = &iwucq->cur_cqe;
+
+	/* ibv_wc_read_invalidated_rkey() also uses this callback and expects
+	 * the rkey in host order.
+	 */
+	if (irdma_cqe_with_inv(cur_cqe))
+		return (__force __be32)cur_cqe->inv_stag;
 
 	return cur_cqe->imm_valid ? htonl(cur_cqe->imm_data) : 0;
 }
