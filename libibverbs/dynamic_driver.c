@@ -161,6 +161,7 @@ out:
 
 static void load_driver(const char *name)
 {
+	char *dir_err = NULL;
 	char *so_name;
 	void *dlhandle;
 
@@ -184,6 +185,18 @@ static void load_driver(const char *name)
 			     name) < 0)
 			goto out_asprintf;
 		dlhandle = dlopen(so_name, RTLD_NOW);
+		/* If the provider is there but dlopen() rejected it (ABI
+		 * mismatch, missing symbol or dependency, ...), the search
+		 * below can only fail with a generic "cannot open shared object
+		 * file" that hides the real reason. Keep the reason so it can
+		 * be reported if the fallback fails as well.
+		 */
+		if (!dlhandle && !access(so_name, F_OK)) {
+			const char *err = dlerror();
+
+			if (err)
+				dir_err = strdup(err);
+		}
 		free(so_name);
 		if (dlhandle)
 			return;
@@ -198,15 +211,18 @@ static void load_driver(const char *name)
 	if (!dlhandle)
 		goto out_dlopen;
 	free(so_name);
+	free(dir_err);
 	return;
 
 out_asprintf:
 	fprintf(stderr, PFX "Warning: couldn't load driver '%s'.\n", name);
+	free(dir_err);
 	return;
 out_dlopen:
 	fprintf(stderr, PFX "Warning: couldn't load driver '%s': %s\n", so_name,
-		dlerror());
+		dir_err ? dir_err : dlerror());
 	free(so_name);
+	free(dir_err);
 }
 
 void load_drivers(void)
