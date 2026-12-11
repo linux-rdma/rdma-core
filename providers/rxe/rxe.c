@@ -264,7 +264,7 @@ static int cq_next_poll(struct ibv_cq_ex *current)
 	struct rxe_queue_buf *q = cq->queue;
 	uint32_t next_index = (cq->cur_index + 1) & q->index_mask;
 
-	if (next_index == load_producer_index(q)) {
+	if (next_index == load_producer_index_acquire(q)) {
 		store_consumer_index(cq->queue, cq->cur_index);
 		errno = ENOENT;
 		return errno;
