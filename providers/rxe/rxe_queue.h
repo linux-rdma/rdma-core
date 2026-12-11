@@ -178,6 +178,15 @@ static inline void advance_cq_cur_index(struct rxe_cq *cq)
 	cq->cur_index = (cq->cur_index + 1) & q->index_mask;
 }
 
+/*
+ * For a queue the kernel produces into (the CQ): pairs with the release
+ * store the kernel does once it has written the entry.
+ */
+static inline __u32 load_producer_index_acquire(struct rxe_queue_buf *q)
+{
+	return atomic_load_explicit(producer(q), memory_order_acquire);
+}
+
 static inline int check_cq_queue_empty(struct rxe_cq *cq)
 {
 	struct rxe_queue_buf *q = cq->queue;
