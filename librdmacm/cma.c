@@ -3223,7 +3223,8 @@ int rdma_resolve_addrinfo(struct rdma_cm_id *id, const char *node,
 	ret = __rdma_resolve_addrinfo(id_priv, node, service, hints);
 	if (ret) {
 		id_priv->resolving_ai = false;
-		return ERR(ret);
+		/* -1 means errno has already been set */
+		return ret == -1 ? ret : ERR(ret);
 	}
 
 	return 0;
