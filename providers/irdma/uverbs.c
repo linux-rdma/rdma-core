@@ -1813,6 +1813,7 @@ int irdma_upost_send(struct ibv_qp *ib_qp, struct ibv_send_wr *ib_wr,
 	struct irdma_uvcontext *iwvctx;
 	struct irdma_uk_attrs *uk_attrs;
 	struct irdma_uqp *iwuqp;
+	bool post_db = false;
 	bool reflush = false;
 	int err;
 
@@ -2006,13 +2007,15 @@ int irdma_upost_send(struct ibv_qp *ib_qp, struct ibv_send_wr *ib_wr,
 		if (err)
 			break;
 
+		post_db = ib_wr->opcode != IBV_WR_LOCAL_INV;
 		ib_wr = ib_wr->next;
 	}
 
 	if (err)
 		*bad_wr = ib_wr;
 
-	irdma_uk_qp_post_wr(&iwuqp->qp);
+	if (post_db)
+		irdma_uk_qp_post_wr(&iwuqp->qp);
 	if (reflush)
 		irdma_issue_flush(ib_qp, 1, 0);
 
