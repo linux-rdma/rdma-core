@@ -326,9 +326,17 @@ out:
 
 static void erdma_clear_qp(struct erdma_context *ctx, struct erdma_qp *qp)
 {
+	struct erdma_cq *scq = to_ecq(qp->base_qp.send_cq);
+	struct erdma_cq *rcq = to_ecq(qp->base_qp.recv_cq);
 	uint32_t tbl_idx, tbl_off;
 
 	pthread_mutex_lock(&ctx->qp_table_mutex);
+
+	/* Pollers look up the QP under their CQ lock. */
+	pthread_spin_lock(&scq->lock);
+	if (rcq != scq)
+		pthread_spin_lock(&rcq->lock);
+
 	tbl_idx = qp->id >> ERDMA_QP_TABLE_SHIFT;
 	tbl_off = qp->id & ERDMA_QP_TABLE_MASK;
 
@@ -340,6 +348,9 @@ static void erdma_clear_qp(struct erdma_context *ctx, struct erdma_qp *qp)
 		ctx->qp_table[tbl_idx].table = NULL;
 	}
 
+	if (rcq != scq)
+		pthread_spin_unlock(&rcq->lock);
+	pthread_spin_unlock(&scq->lock);
 	pthread_mutex_unlock(&ctx->qp_table_mutex);
 }
 
