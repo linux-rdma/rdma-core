@@ -619,6 +619,9 @@ static int erdma_push_one_sqe(struct erdma_qp *qp, struct ibv_send_wr *wr,
 
 		break;
 	case IBV_WR_RDMA_READ:
+		if (unlikely(wr->num_sge != 1))
+			return -EINVAL;
+
 		sqe_hdr |= FIELD_PREP(ERDMA_SQE_HDR_OPCODE_MASK, ERDMA_OP_READ);
 		read_sqe = sqe;
 
