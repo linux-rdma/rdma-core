@@ -777,7 +777,9 @@ int erdma_post_send(struct ibv_qp *base_qp, struct ibv_send_wr *wr,
 	sq_pi = qp->sq.pi;
 
 	while (wr) {
-		if ((uint16_t)(sq_pi - qp->sq.ci) >= qp->sq.depth) {
+		/* Reserve enough space for a maximum-sized SQE. */
+		if ((uint16_t)(sq_pi - qp->sq.ci) + MAX_WQEBB_PER_SQE >
+		    qp->sq.depth) {
 			rv = -ENOMEM;
 			*bad_wr = wr;
 			break;
