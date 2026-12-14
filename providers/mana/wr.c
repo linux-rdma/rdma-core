@@ -376,9 +376,12 @@ int mana_post_wq_recv(struct ibv_wq *ibwq, struct ibv_recv_wr *wr,
 	return ret;
 }
 
-static inline bool is_opcode_supported(enum ibv_wr_opcode opcode)
+static inline bool is_opcode_supported(struct mana_qp *qp, enum ibv_wr_opcode opcode)
 {
 	switch (opcode) {
+	case IBV_WR_ATOMIC_CMP_AND_SWP:
+	case IBV_WR_ATOMIC_FETCH_AND_ADD:
+		return qp->rnic_qp.atomic_mr;
 	case IBV_WR_RDMA_READ:
 	case IBV_WR_RDMA_WRITE:
 	case IBV_WR_SEND:
@@ -459,8 +462,12 @@ mana_ib_post_send_request(struct mana_qp *qp, struct ibv_send_wr *wr,
 			  struct rnic_sq_shadow_wqe *shadow_wqe)
 {
 	bool signaled = ((wr->send_flags & IBV_SEND_SIGNALED) != 0) || qp->sq_sig_all;
+	bool rreq_required = wr->opcode == IBV_WR_RDMA_READ ||
+			     wr->opcode == IBV_WR_ATOMIC_CMP_AND_SWP ||
+			     wr->opcode == IBV_WR_ATOMIC_FETCH_AND_ADD;
 	enum  gdma_work_req_flags flags = GDMA_WORK_REQ_NONE;
 	struct mana_gdma_queue *wq = mana_ib_get_sreq(qp);
+	struct ibv_sge operand_sge, *sgl = wr->sg_list;
 	struct extra_large_wqe extra_wqe = {0};
 	struct rdma_send_oob send_oob = {0};
 	struct gdma_wqe gdma_wqe = {0};
@@ -472,17 +479,17 @@ mana_ib_post_send_request(struct mana_qp *qp, struct ibv_send_wr *wr,
 	for (i = 0; i < num_sge; i++)
 		msg_sz += wr->sg_list[i].length;
 
-	if (wr->opcode == IBV_WR_RDMA_READ) {
+	if (rreq_required) {
 		struct rdma_recv_oob recv_oob = {0};
 
 		recv_oob.psn_start = qp->sq_psn;
 		recv_oob.msn = qp->sq_ssn;
 		ret = gdma_post_rq_wqe(mana_ib_get_rreq(qp), wr->sg_list,
-				       &recv_oob, num_sge, GDMA_WORK_REQ_CHECK_SN, &gdma_wqe);
+				       &recv_oob, wr->num_sge, GDMA_WORK_REQ_CHECK_SN, &gdma_wqe);
 		if (ret) {
 			verbs_err(verbs_get_ctx(qp->ibqp.qp.context),
-				  "rc post Read data WQE error, ret %d\n", ret);
-			goto cleanup;
+				  "rc post response WQE error, ret %d\n", ret);
+			return ret;
 		}
 		shadow_wqe->read_posted_wqe_size_in_bu = gdma_wqe.size_in_bu;
 		gdma_ring_recv_doorbell(mana_ib_get_rreq(qp), 1);
@@ -498,6 +505,31 @@ mana_ib_post_send_request(struct mana_qp *qp, struct ibv_send_wr *wr,
 	send_oob.ssn = qp->sq_ssn;
 
 	switch (wr->opcode) {
+	case IBV_WR_ATOMIC_CMP_AND_SWP:
+	case IBV_WR_ATOMIC_FETCH_AND_ADD: {
+		struct ibv_mr *mr = qp->rnic_qp.atomic_mr;
+		struct rdma_atomic_operands *operands = mr->addr;
+		uint64_t index;
+
+		index = atomic_load_explicit(producer(&qp->shadow_sq), memory_order_relaxed);
+		operands += index & (qp->shadow_sq.length - 1);
+		operands->swap_add = htole64(wr->opcode == IBV_WR_ATOMIC_CMP_AND_SWP ?
+					   wr->wr.atomic.swap : wr->wr.atomic.compare_add);
+		operands->compare = wr->opcode == IBV_WR_ATOMIC_CMP_AND_SWP ?
+				    htole64(wr->wr.atomic.compare_add) : 0;
+		operand_sge.addr = (uintptr_t)operands;
+		operand_sge.length = sizeof(*operands);
+		operand_sge.lkey = mr->lkey;
+		sgl = &operand_sge;
+		num_sge = 1;
+		msg_sz = sizeof(uint64_t);
+		flags |= GDMA_WORK_REQ_EXTRA_LARGE_OOB | GDMA_WORK_REQ_OOB_IN_SGL;
+		oob_sge = &extra_wqe;
+		send_oob.atomic.rkey = htole32(wr->wr.atomic.rkey);
+		send_oob.atomic.address_low = htole32(wr->wr.atomic.remote_addr);
+		send_oob.atomic.address_hi = htole32(wr->wr.atomic.remote_addr >> 32);
+		break;
+	}
 	case IBV_WR_SEND_WITH_INV:
 		flags |= GDMA_WORK_REQ_CHECK_SN;
 		send_oob.send.invalidate_key = wr->invalidate_rkey;
@@ -525,7 +557,7 @@ mana_ib_post_send_request(struct mana_qp *qp, struct ibv_send_wr *wr,
 		goto cleanup;
 	}
 
-	ret = gdma_post_sq_wqe(wq, wr->sg_list,
+	ret = gdma_post_sq_wqe(wq, sgl,
 			       &send_oob, oob_sge, num_sge, MTU_SIZE(qp->mtu), flags, &gdma_wqe);
 	if (ret) {
 		verbs_err(verbs_get_ctx(qp->ibqp.qp.context),
@@ -571,7 +603,7 @@ static int mana_ib_post_send(struct ibv_qp *ibqp, struct ibv_send_wr *wr,
 			goto cleanup;
 		}
 
-		if (!is_opcode_supported(wr->opcode)) {
+		if (!is_opcode_supported(qp, wr->opcode)) {
 			ret = EINVAL;
 			goto cleanup;
 		}

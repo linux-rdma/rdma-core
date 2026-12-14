@@ -28,6 +28,10 @@
 #define DOORBELL_PAGE_SIZE 4096
 #define MANA_PAGE_SIZE 4096
 
+/* With atomics, the RC responder SQ ring is followed by 32 DARQ entries. */
+#define MANA_IB_DARQ_OFFSET 4096
+#define MANA_IB_DARQ_SIZE 512
+
 #define MANA_QP_TABLE_SIZE 4096
 #define MANA_QP_TABLE_SHIFT 12
 #define MANA_QP_TABLE_MASK (MANA_QP_TABLE_SIZE - 1)
@@ -144,6 +148,7 @@ struct mana_ib_raw_qp {
 
 struct mana_ib_rnic_qp {
 	struct mana_gdma_queue queues[USER_RNIC_QUEUE_TYPE_MAX];
+	struct ibv_mr *atomic_mr;
 };
 
 struct mana_qp {
