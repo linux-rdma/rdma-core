@@ -515,12 +515,11 @@ int erdma_destroy_qp(struct ibv_qp *base_qp)
 	struct erdma_qp *qp = to_eqp(base_qp);
 	int rv;
 
-	erdma_clear_qp(ctx, qp);
-
 	rv = ibv_cmd_destroy_qp(base_qp);
 	if (rv)
 		return rv;
 
+	erdma_clear_qp(ctx, qp);
 	erdma_free_wrid_tbl(qp);
 	erdma_free_qp_buf_and_db(ctx, qp);
 
