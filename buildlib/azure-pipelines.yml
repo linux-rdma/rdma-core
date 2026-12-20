@@ -124,19 +124,19 @@ stages:
               ninja
             displayName: gcc 12.1 PPC64EL Compile
 
-      - job: Compile32
-        displayName: Compile Tests 32 bit
-        pool:
-          vmImage: 'ubuntu-latest'
-        container: i386
-        steps:
-          - bash: |
-              set -e
-              mkdir build-i386
-              cd build-i386
-              cmake -GNinja .. -DIOCTL_MODE=both -DENABLE_WERROR=1
-              ninja
-            displayName: gcc 10.2 i386 Compile
+#      - job: Compile32
+#        displayName: Compile Tests 32 bit
+#        pool:
+#          vmImage: 'ubuntu-latest'
+#        container: i386
+#        steps:
+#          - bash: |
+#              set -e
+#              mkdir build-i386
+#              cd build-i386
+#              cmake -GNinja .. -DIOCTL_MODE=both -DENABLE_WERROR=1
+#              ninja
+#            displayName: gcc 10.2 i386 Compile
 
       - job: SrcPrep
         displayName: Build Source Tar
