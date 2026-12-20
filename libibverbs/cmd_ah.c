@@ -30,7 +30,52 @@
  * SOFTWARE.
  */
 
+#include <string.h>
 #include <infiniband/cmd_write.h>
+
+int ibv_cmd_create_ah_ex(struct ibv_pd *pd, struct ibv_ah_ex *ah,
+			 const struct ibv_ah_attr_ex *attr,
+			 struct ibv_command_buffer *link)
+{
+	DECLARE_COMMAND_BUFFER_LINK(cmdb, UVERBS_OBJECT_AH,
+				    UVERBS_METHOD_AH_CREATE, 4, link);
+	const struct ibv_ah_attr *a = &attr->ah_attr;
+	struct ib_uverbs_ah_attr uah = {
+		.grh = {
+			.flow_label = a->grh.flow_label,
+			.sgid_index = a->grh.sgid_index,
+			.hop_limit = a->grh.hop_limit,
+			.traffic_class = a->grh.traffic_class,
+		},
+		.dlid = a->dlid,
+		.sl = a->sl,
+		.src_path_bits = a->src_path_bits,
+		.static_rate = a->static_rate,
+		.is_global = a->is_global,
+		.port_num = a->port_num,
+	};
+	struct ib_uverbs_attr *handle;
+	int ret;
+
+	memcpy(uah.grh.dgid, a->grh.dgid.raw, sizeof(uah.grh.dgid));
+
+	handle = fill_attr_out_obj(cmdb, UVERBS_ATTR_CREATE_AH_HANDLE);
+	fill_attr_in_obj(cmdb, UVERBS_ATTR_CREATE_AH_PD_HANDLE, pd->handle);
+	fill_attr_in_ptr(cmdb, UVERBS_ATTR_CREATE_AH_ATTR, &uah);
+	fill_attr_in_uint32(cmdb, UVERBS_ATTR_CREATE_AH_REMOTE_QPN,
+			    attr->remote_qpn);
+
+	ret = execute_ioctl(pd->context, cmdb);
+	if (ret)
+		return ret;
+
+	ah->ah_base.context = pd->context;
+	ah->ah_base.pd = pd;
+	ah->ah_base.handle = read_attr_obj(UVERBS_ATTR_CREATE_AH_HANDLE, handle);
+	ah->remote_qpn = attr->remote_qpn;
+
+	return 0;
+}
 
 int ibv_cmd_destroy_ah(struct ibv_ah *ah)
 {
