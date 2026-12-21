@@ -128,7 +128,13 @@ function(rdma_rspreload_module DEST VERSION_SCRIPT)
     RDMA_PRELOAD_WRAP_LFS64=${RDMA_PRELOAD_WRAP_LFS64}
     RDMA_PRELOAD_FCNTL64_IN_HEADER=${RDMA_PRELOAD_FCNTL64_IN_HEADER}
     RDMA_PRELOAD_SENDFILE64_IN_HEADER=${RDMA_PRELOAD_SENDFILE64_IN_HEADER})
-  set_target_properties(${DEST} PROPERTIES LINK_FLAGS ${CMAKE_SHARED_LINKER_FLAGS})
+  # Which of fcntl/fcntl64 and sendfile/sendfile64 get defined depends on the
+  # libc: musl has no LFS64 symbols, while glibc with _FILE_OFFSET_BITS=64
+  # emits the plain wrappers under the 64 names. Let linkers that check the
+  # version script (lld) skip the names that do not exist.
+  set(RSPRELOAD_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS}")
+  RDMA_AddOptLDFlag(RSPRELOAD_LINKER_FLAGS SUPPORTS_UNDEFINED_VERSION "-Wl,--undefined-version")
+  set_target_properties(${DEST} PROPERTIES LINK_FLAGS "${RSPRELOAD_LINKER_FLAGS}")
   set_target_properties(${DEST} PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${BUILD_LIB}")
   rdma_set_library_map(${DEST} ${VERSION_SCRIPT})
 endfunction()
