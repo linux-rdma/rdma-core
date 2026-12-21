@@ -277,7 +277,7 @@ static int acm_resolve(uint8_t *src, uint8_t *dest, uint8_t type,
 
 	msg.hdr.length = ACM_MSG_HDR_LENGTH + (cnt * ACM_MSG_EP_LENGTH);
 
-	ret = send(sock, (char *) &msg, msg.hdr.length, 0);
+	ret = send(sock, (char *) &msg, msg.hdr.length, MSG_NOSIGNAL);
 	if (ret != msg.hdr.length)
 		goto out;
 
@@ -332,7 +332,7 @@ int ib_acm_resolve_path(struct ibv_path_record *path, uint32_t flags)
 	data->type = ACM_EP_INFO_PATH;
 	data->info.path = *path;
 
-	ret = send(sock, (char *) &msg, msg.hdr.length, 0);
+	ret = send(sock, (char *) &msg, msg.hdr.length, MSG_NOSIGNAL);
 	if (ret != msg.hdr.length)
 		goto out;
 
@@ -361,7 +361,7 @@ int ib_acm_query_perf(int index, uint64_t **counters, int *count)
 	msg.hdr.src_index = index;
 	msg.hdr.length = htobe16(ACM_MSG_HDR_LENGTH);
 
-	ret = send(sock, (char *) &msg, ACM_MSG_HDR_LENGTH, 0);
+	ret = send(sock, (char *) &msg, ACM_MSG_HDR_LENGTH, MSG_NOSIGNAL);
 	if (ret != ACM_MSG_HDR_LENGTH)
 		goto out;
 
@@ -409,7 +409,7 @@ int ib_acm_enum_ep(int index, struct acm_ep_config_data **data, uint8_t port)
 	msg.hdr.src_index = port;
 	msg.hdr.length = htobe16(ACM_MSG_HDR_LENGTH);
 
-	ret = send(sock, (char *) &msg, ACM_MSG_HDR_LENGTH, 0);
+	ret = send(sock, (char *) &msg, ACM_MSG_HDR_LENGTH, MSG_NOSIGNAL);
 	if (ret != ACM_MSG_HDR_LENGTH)
 		goto out;
 
@@ -482,7 +482,7 @@ int ib_acm_query_perf_ep_addr(uint8_t *src, uint8_t type,
 	len = ACM_MSG_HDR_LENGTH + ACM_MSG_EP_LENGTH;
 	msg.hdr.length = htobe16(len);
 
-	ret = send(sock, (char *) &msg, len, 0);
+	ret = send(sock, (char *) &msg, len, MSG_NOSIGNAL);
 	if (ret != len)
 		goto out;
 

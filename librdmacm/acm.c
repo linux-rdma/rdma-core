@@ -381,7 +381,7 @@ void ucma_ib_resolve(struct rdma_addrinfo **rai,
 	}
 
 	pthread_mutex_lock(&acm_lock);
-	ret = send(sock, (char *) &msg, msg.hdr.length, 0);
+	ret = send(sock, (char *) &msg, msg.hdr.length, MSG_NOSIGNAL);
 	if (ret != msg.hdr.length) {
 		pthread_mutex_unlock(&acm_lock);
 		return;

@@ -518,7 +518,8 @@ int acm_resolve_response(uint64_t id, struct acm_msg *msg)
 	if (id == NL_CLIENT_INDEX)
 		ret = acm_nl_send(client->sock, msg);
 	else
-		ret = send(client->sock, (char *) msg, msg->hdr.length, 0);
+		ret = send(client->sock, (char *) msg, msg->hdr.length,
+			   MSG_NOSIGNAL);
 
 	if (ret != msg->hdr.length)
 		acm_log(0, "ERROR - failed to send response\n");
@@ -556,7 +557,7 @@ int acm_query_response(uint64_t id, struct acm_msg *msg)
 		goto release;
 	}
 
-	ret = send(client->sock, (char *) msg, msg->hdr.length, 0);
+	ret = send(client->sock, (char *) msg, msg->hdr.length, MSG_NOSIGNAL);
 	if (ret != msg->hdr.length)
 		acm_log(0, "ERROR - failed to send response\n");
 	else
@@ -1189,7 +1190,7 @@ static int acm_svr_perf_query(struct acmc_client *client, struct acm_msg *msg)
 	}
 	msg->hdr.length = htobe16(len);
 
-	ret = send(client->sock, (char *) msg, len, 0);
+	ret = send(client->sock, (char *) msg, len, MSG_NOSIGNAL);
 	if (ret != len)
 		acm_log(0, "ERROR - failed to send response\n");
 	else
@@ -1274,7 +1275,7 @@ static int acm_svr_ep_query(struct acmc_client *client, struct acm_msg **_msg)
 	msg->hdr.dst_index = 0;
 	msg->hdr.length = htobe16(len);
 
-	ret = send(client->sock, (char *) msg, len, 0);
+	ret = send(client->sock, (char *) msg, len, MSG_NOSIGNAL);
 	if (ret != len)
 		acm_log(0, "ERROR - failed to send response\n");
 	else
