@@ -232,7 +232,7 @@ struct mana_qp *mana_get_qp(struct mana_context *ctx, uint32_t qid, bool is_sq)
 }
 
 static uint32_t get_queue_size(struct ibv_qp_init_attr *attr, enum user_queue_types type,
-			       bool rollback_sq)
+			       bool rollback_sq, bool has_darq)
 {
 	uint32_t size = 0;
 	uint32_t sges = 0;
@@ -268,7 +268,18 @@ static uint32_t get_queue_size(struct ibv_qp_init_attr *attr, enum user_queue_ty
 	if (rollback_sq && type == USER_RNIC_SEND_QUEUE_REQUESTER)
 		size += sizeof(struct mana_ib_rollback_shared_mem);
 
+	if (has_darq && type == USER_RNIC_SEND_QUEUE_RESPONDER)
+		size += MANA_IB_DARQ_SIZE;
+
 	return size;
+}
+
+static void mana_reset_queue_darq(struct mana_qp *qp)
+{
+	struct mana_gdma_queue *sq = &qp->rnic_qp.queues[USER_RNIC_SEND_QUEUE_RESPONDER];
+
+	if (qp->rnic_qp.atomic_mr)
+		memset((uint8_t *)sq->buffer + MANA_IB_DARQ_OFFSET, 0, MANA_IB_DARQ_SIZE);
 }
 
 static int mana_create_cmd_qp_rc(struct mana_qp *qp, struct ibv_pd *ibpd,
@@ -297,6 +308,9 @@ static int mana_create_cmd_qp_rc(struct mana_qp *qp, struct ibv_pd *ibpd,
 			(uintptr_t)qp->rnic_qp.queues[USER_RNIC_SEND_QUEUE_MM].buffer;
 		qp_cmd_drv->mmq_size = qp->rnic_qp.queues[USER_RNIC_SEND_QUEUE_MM].size;
 	}
+
+	if (qp->rnic_qp.atomic_mr)
+		qp_cmd_drv->comp_mask |= MANA_IB_RC_QP_DARQ;
 
 	ret = ibv_cmd_create_qp(ibpd, &qp->ibqp.qp, attr, &qp_cmd.ibv_cmd,
 				sizeof(qp_cmd), &qp_resp.ibv_resp,
@@ -379,12 +393,61 @@ static int mana_create_cmd_qp(struct mana_qp *qp, struct ibv_pd *ibpd,
 		return -EOPNOTSUPP;
 }
 
+static int mana_alloc_atomic_operands(struct mana_qp *qp, struct ibv_pd *pd)
+{
+	void *buffer;
+	size_t size;
+	int ret;
+
+	size = (size_t)qp->shadow_sq.length *
+	       sizeof(struct rdma_atomic_operands);
+	if (size / sizeof(struct rdma_atomic_operands) != qp->shadow_sq.length)
+		return ENOMEM;
+
+	buffer = mana_alloc_mem(size);
+	if (!buffer)
+		return ENOMEM;
+	/* Materialize the pages before registering them read-only for the RNIC. */
+	memset(buffer, 0, size);
+	qp->rnic_qp.atomic_mr = ibv_reg_mr(pd, buffer, size, 0);
+	if (!qp->rnic_qp.atomic_mr) {
+		ret = errno;
+		mana_dealloc_mem(buffer, size);
+		return ret;
+	}
+	mana_reset_queue_darq(qp);
+	return 0;
+}
+
+static void mana_free_atomic_operands(struct ibv_mr *mr)
+{
+	void *buffer;
+	size_t size;
+	int ret;
+
+	if (!mr)
+		return;
+
+	buffer = mr->addr;
+	size = mr->length;
+	ret = ibv_dereg_mr(mr);
+	if (ret) {
+		verbs_err(verbs_get_ctx(mr->context),
+			  "Failed to deregister atomic operand MR: %d; retaining buffer\n", ret);
+		/* The MR may still reference the buffer, so do not free it. */
+		return;
+	}
+
+	mana_dealloc_mem(buffer, size);
+}
+
 static struct ibv_qp *mana_create_qp_rnic(struct ibv_pd *ibpd,
 					  struct ibv_qp_init_attr *attr)
 {
 	struct mana_context *ctx = to_mctx(ibpd->context);
 	uint8_t wqe_size_in_bu;
 	struct mana_qp *qp;
+	bool has_darq;
 	int ret, i;
 
 	qp = calloc(1, sizeof(*qp));
@@ -399,6 +462,8 @@ static struct ibv_qp *mana_create_qp_rnic(struct ibv_pd *ibpd,
 	qp->rollback_sq = attr->qp_type == IBV_QPT_RC &&
 			  !((ctx->comp_mask & MANA_IB_UCNTX_RC_SQ_POW2_SUPPORT) &&
 			    (ctx->comp_mask & MANA_IB_UCNTX_RC_EXT_SUPPORT));
+	has_darq = attr->qp_type == IBV_QPT_RC &&
+		   (ctx->comp_mask & MANA_IB_UCNTX_ATOMIC_ENABLED);
 
 	if (create_shadow_queue(&qp->shadow_sq, attr->cap.max_send_wr,
 				sizeof(struct rnic_sq_shadow_wqe))) {
@@ -416,7 +481,8 @@ static struct ibv_qp *mana_create_qp_rnic(struct ibv_pd *ibpd,
 
 	for (i = 0; i < USER_RNIC_QUEUE_TYPE_MAX; ++i) {
 		qp->rnic_qp.queues[i].db_page = ctx->db_page;
-		qp->rnic_qp.queues[i].size = get_queue_size(attr, i, qp->rollback_sq);
+		qp->rnic_qp.queues[i].size =
+			get_queue_size(attr, i, qp->rollback_sq, has_darq);
 		qp->rnic_qp.queues[i].buffer = mana_alloc_buf(ctx, qp->rnic_qp.queues[i].size,
 							      &qp->buf_external);
 
@@ -432,10 +498,19 @@ static struct ibv_qp *mana_create_qp_rnic(struct ibv_pd *ibpd,
 		/ GDMA_WQE_ALIGNMENT_UNIT_SIZE;
 	qp->rnic_qp.queues[USER_RNIC_SEND_QUEUE_REQUESTER].wqe_size_in_bu = wqe_size_in_bu;
 
+	if (has_darq) {
+		ret = mana_alloc_atomic_operands(qp, ibpd);
+		if (ret) {
+			verbs_err(&ctx->ibv_ctx, "Failed to allocate atomic operands: %d\n", ret);
+			errno = ret;
+			goto destroy_queues;
+		}
+	}
+
 	ret = mana_create_cmd_qp(qp, ibpd, attr);
 	if (ret) {
 		errno = ret;
-		goto destroy_queues;
+		goto destroy_atomics;
 	}
 
 	qp->ibqp.qp.qp_num = qp->rnic_qp.queues[USER_RNIC_RECV_QUEUE_RESPONDER].id;
@@ -452,6 +527,8 @@ static struct ibv_qp *mana_create_qp_rnic(struct ibv_pd *ibpd,
 
 destroy_qp:
 	ibv_cmd_destroy_qp(&qp->ibqp.qp);
+destroy_atomics:
+	mana_free_atomic_operands(qp->rnic_qp.atomic_mr);
 destroy_queues:
 	while (i-- > 0)
 		mana_free_buf(ctx, qp->rnic_qp.queues[i].buffer,
@@ -497,6 +574,7 @@ static void mana_ib_modify_rnic_qp(struct mana_qp *qp, struct ibv_qp_attr *attr,
 				qp->rnic_qp.queues[i].prod_idx = 0;
 				qp->rnic_qp.queues[i].cons_idx = 0;
 			}
+			mana_reset_queue_darq(qp);
 			mana_ib_reset_rb_shmem(qp);
 			reset_shadow_queue(&qp->shadow_rq);
 			reset_shadow_queue(&qp->shadow_sq);
@@ -610,6 +688,8 @@ int mana_destroy_qp(struct ibv_qp *ibqp)
 			      qp->buf_external);
 		break;
 	case IBV_QPT_RC:
+		mana_free_atomic_operands(qp->rnic_qp.atomic_mr);
+		SWITCH_FALLTHROUGH;
 	case IBV_QPT_UC:
 		pthread_spin_destroy(&qp->sq_lock);
 		pthread_spin_destroy(&qp->rq_lock);
