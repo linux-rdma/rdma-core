@@ -41,6 +41,14 @@ The expected optlen is size of struct ibv_path_data[].
 .IP "RDMA_OPTION_ID_ACK_TIMEOUT" 12
 Set QP ACK timeout.
 The value calculated according to the formula 4.096 * 2^(ack_timeout) usec.
+.IP "RDMA_OPTION_ID_ALLOW_CC_UNPROTECTED" 12
+Allow librdmacm to assign an unprotected Confidential Computing parent domain
+to id->pd on devices reporting IBV_DEVICE_CC_DMA_BOUNCE, enabling buffers to be
+allocated with ibv_alloc_buf(3) and registered with ibv_reg_buf_mr(3).
+Must be set before the rdma_cm_id is attached to a device or associated with
+hardware resources (otherwise fails with EINVAL), and is inherited by accepted
+connection requests from a listening rdma_cm_id.
+The expected optlen is size of int.
 .SH "RETURN VALUE"
 Returns 0 on success, or -1 on error.  If an error occurs, errno will be
 set to indicate the failure reason.
