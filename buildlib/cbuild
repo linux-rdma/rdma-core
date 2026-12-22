@@ -441,6 +441,46 @@ class tumbleweed(ZypperEnvironment):
 
 # -------------------------------------------------------------------------
 
+class APKEnvironment(Environment):
+    is_apk = True;
+    build_pyverbs = False;
+    def get_docker_file(self,tmpdir):
+        res = DockerFile(self.docker_parent);
+        res.lines.append("RUN apk add --no-cache %s"%(
+            " ".join(sorted(self.pkgs))));
+        return res;
+
+class alpine(APKEnvironment):
+    docker_parent = "alpine:3.25";
+    pkgs = {
+        'abuild',
+        'bash',
+        'build-base',
+        'cmake',
+        'eudev-dev',
+        'libdrm-dev',
+        'libnl3-dev',
+        'nodejs', # for AZP
+        'pandoc-cli',
+        'pciutils',
+        'perl',
+        'py3-docutils',
+        'python3',
+        'samurai',
+        'shadow', # for AZP
+        'sudo', # for AZP
+    };
+    name = "alpine-3.25";
+    aliases = {"alpine"};
+    to_azp = True;
+
+    def get_docker_file(self,tmpdir):
+        res = APKEnvironment.get_docker_file(self,tmpdir);
+        res.lines.append('LABEL "com.azure.dev.pipelines.agent.handler.node.path"="/usr/bin/node"')
+        return res;
+
+# -------------------------------------------------------------------------
+
 class azure_pipelines(APTEnvironment):
     docker_parent = "ubuntu:22.04"
     pkgs = {
@@ -633,6 +673,7 @@ environments = [centos7(),
                 azure_pipelines(),
                 bullseye(),
                 bullseye_i386(),
+                alpine(),
 ];
 
 class ToEnvActionPkg(argparse.Action):
@@ -674,7 +715,8 @@ def env_choices_pkg():
     """All the names that can be used with ToEnvAction"""
     envs = set(("all",));
     for I in environments:
-        if getattr(I,"is_deb",False) or getattr(I,"is_rpm",False):
+        if (getattr(I,"is_deb",False) or getattr(I,"is_rpm",False) or
+            getattr(I,"is_apk",False)):
                 envs.add(I.name);
                 envs.update(I.aliases);
     return envs;
@@ -932,6 +974,68 @@ subprocess.check_call(["debian/rules","debian/rules","binary"]);
                 shutil.move(os.path.join(tmpdir,I),
                             os.path.join("..",I));
 
+def run_apk_build(args,env):
+    image_id = get_image_id(args,env.image_name());
+    with private_tmp(args) as tmpdir:
+        os.mkdir(os.path.join(tmpdir,"tmp"));
+
+        src = "%s-%s"%(project,get_version());
+        tarfn = os.path.join(tmpdir,src + ".tar.gz");
+        get_tar_file(args,tarfn,pandoc_prebuilt=not env.pandoc);
+        subprocess.check_call(["tar","-C",tmpdir,"-xzf",tarfn]);
+
+        home = os.path.join(os.path.sep,"home",os.getenv("LOGNAME"));
+        keys = os.path.join(home,"abuild");
+
+        opts = [
+            "run",
+            "--rm=true",
+            "-v","%s:%s"%(tmpdir,home),
+            "-w",home,
+            "-h","builder-%s"%(image_id[:12]),
+            "-e","HOME=%s"%(home),
+            "-e","TMPDIR=%s"%(os.path.join(home,"tmp")),
+            "-e","ABUILD_USERDIR=%s"%(keys),
+        ];
+
+        # abuild does not run as root. It signs the packages, and apk has to
+        # trust the key to index them.
+        with open(os.path.join(tmpdir,"go.py"),"w") as F:
+            print("""
+import glob,os,shutil,subprocess;
+def to_user():
+   os.setgid({gid:d});
+   os.setuid({uid:d});
+subprocess.check_call(["abuild-keygen","-a","-n"],preexec_fn=to_user);
+for I in glob.glob({pubkeys!r}):
+   shutil.copy(I,"/etc/apk/keys");
+subprocess.check_call(["abuild","-C",{apkbuild!r},"-P",{repo!r}],
+            preexec_fn=to_user);
+""".format(uid=os.getuid(),
+           gid=os.getgid(),
+           pubkeys=os.path.join(keys,"*.pub"),
+           apkbuild=os.path.join(src,"alpine"),
+           repo=os.path.join(home,"packages")), file=F);
+
+        if args.run_shell:
+            opts.append("-ti");
+        opts.append(env.image_name());
+
+        if args.run_shell:
+            opts.append("/bin/bash");
+        else:
+            opts.extend(["python3","go.py"]);
+
+        docker_cmd(args,*opts);
+
+        print()
+        for path,jnk,files in os.walk(os.path.join(tmpdir,"packages")):
+            for I in files:
+                if I.endswith(".apk"):
+                    print("Final APK: ",os.path.join("..",I));
+                    shutil.move(os.path.join(path,I),
+                                os.path.join("..",I));
+
 def copy_abi_files(src):
     """Retrieve the current ABI files and place them in the source tree."""
     if not os.path.isdir(src):
@@ -1059,6 +1163,8 @@ def cmd_pkg(args):
             run_rpm_build(args,
                           getattr(env,"specfile","%s.spec"%(project)),
                           env);
+        elif getattr(env,"is_apk",False):
+            run_apk_build(args,env);
         else:
             print("%s does not support packaging"%(env.name));
 

@@ -40,6 +40,9 @@ resources:
       image: ucfconsort.azurecr.io/rdma-core/debian-11-i386:37.0
       options: --platform linux/386
       endpoint: ucfconsort_registry
+    - container: alpine
+      image: ucfconsort.azurecr.io/rdma-core/alpine-3.25:67.0
+      endpoint: ucfconsort_registry
 
 stages:
   - stage: Build
@@ -246,3 +249,28 @@ stages:
               lintian *.deb
             displayName: Debian Lintian for .deb packages
             condition: eq(variables['LINTIAN'], 'true')
+
+      - job: APK_Distros
+        displayName: Test Build APKs for
+        dependsOn: SrcPrep
+        pool:
+          vmImage: 'ubuntu-latest'
+        strategy:
+          matrix:
+            alpine:
+              CONTAINER: alpine
+        container: $[ variables['CONTAINER'] ]
+        steps:
+          - checkout: none
+
+          - task: DownloadPipelineArtifact@2
+            inputs:
+              artifactName: source_tar
+              targetPath: .
+
+          - bash: |
+              set -e
+              tar -xzf rdma-core*.tar.gz
+              abuild-keygen -a -i -n
+              abuild -C rdma-core*/alpine -P "$PWD"/packages
+            displayName: Perform Package Build
