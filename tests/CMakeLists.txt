@@ -15,6 +15,7 @@ rdma_python_test(tests
   test_addr.py
   test_atomic.py
   test_buf.py
+  test_comp_mem_action.py
   test_cq.py
   test_cq_events.py
   test_cqex.py
