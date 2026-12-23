@@ -918,6 +918,21 @@ int ibv_destroy_comp_action(struct ibv_comp_action *comp_action)
 	return get_ops(comp_action->context)->destroy_comp_action(comp_action);
 }
 
+int ibv_comp_action_enable_wr_trigger(struct ibv_comp_action *comp_action,
+				      struct ibv_comp_action_wr_trigger_attr *attr)
+{
+	if (attr->comp_mask || attr->flags)
+		return EOPNOTSUPP;
+
+	if (!attr->pd)
+		return EINVAL;
+
+	if (comp_action->trigger_pd)
+		return EBUSY;
+
+	return get_ops(comp_action->context)->comp_action_wr_trigger_enable(comp_action, attr);
+}
+
 LATEST_SYMVER_FUNC(ibv_create_srq, 1_1, "IBVERBS_1.1",
 		   struct ibv_srq *,
 		   struct ibv_pd *pd,
@@ -1088,7 +1103,9 @@ int ibv_qp_attach_comp_action(struct ibv_qp *qp, struct ibv_comp_action *comp_ac
 					    IBV_COMP_ACTION_OP_RDMA_READ |
 					    IBV_COMP_ACTION_OP_REMOTE_RDMA_READ |
 					    IBV_COMP_ACTION_OP_RDMA_WRITE |
-					    IBV_COMP_ACTION_OP_REMOTE_RDMA_WRITE))
+					    IBV_COMP_ACTION_OP_REMOTE_RDMA_WRITE |
+					    IBV_COMP_ACTION_OP_REMOTE_RDMA_WRITE_WITHOUT_IMM |
+					    IBV_COMP_ACTION_OP_REMOTE_RDMA_WRITE_WITH_IMM))
 		return EOPNOTSUPP;
 
 	return get_ops(qp->context)->qp_attach_comp_action(qp, comp_action, attr);

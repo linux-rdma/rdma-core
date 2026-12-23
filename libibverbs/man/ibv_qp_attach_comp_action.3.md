@@ -63,12 +63,14 @@ member of a completion counter.
 
 ```c
 enum ibv_comp_action_op {
-	IBV_COMP_ACTION_OP_SEND			= 1 << 0,
-	IBV_COMP_ACTION_OP_RECV			= 1 << 1,
-	IBV_COMP_ACTION_OP_RDMA_READ		= 1 << 2,
-	IBV_COMP_ACTION_OP_REMOTE_RDMA_READ	= 1 << 3,
-	IBV_COMP_ACTION_OP_RDMA_WRITE		= 1 << 4,
-	IBV_COMP_ACTION_OP_REMOTE_RDMA_WRITE	= 1 << 5,
+	IBV_COMP_ACTION_OP_SEND					= 1 << 0,
+	IBV_COMP_ACTION_OP_RECV					= 1 << 1,
+	IBV_COMP_ACTION_OP_RDMA_READ				= 1 << 2,
+	IBV_COMP_ACTION_OP_REMOTE_RDMA_READ			= 1 << 3,
+	IBV_COMP_ACTION_OP_RDMA_WRITE				= 1 << 4,
+	IBV_COMP_ACTION_OP_REMOTE_RDMA_WRITE			= 1 << 5,
+	IBV_COMP_ACTION_OP_REMOTE_RDMA_WRITE_WITHOUT_IMM	= 1 << 6,
+	IBV_COMP_ACTION_OP_REMOTE_RDMA_WRITE_WITH_IMM		= 1 << 7,
 };
 
 struct ibv_qp_attach_comp_action_attr {
@@ -103,6 +105,19 @@ The **ibv_comp_action_op** values are described below.
 
 **IBV_COMP_ACTION_OP_REMOTE_RDMA_WRITE**
 :	RDMA write target completion, with or without immediate data.
+
+**IBV_COMP_ACTION_OP_REMOTE_RDMA_WRITE_WITHOUT_IMM**
+:	RDMA write without immediate data target completion.
+
+**IBV_COMP_ACTION_OP_REMOTE_RDMA_WRITE_WITH_IMM**
+:	RDMA write with immediate data target completion.
+
+A device reports each operation type it accepts independently. A device
+that triggers on remote RDMA writes only as a group reports
+**IBV_COMP_ACTION_OP_REMOTE_RDMA_WRITE** but not the specific
+types. On a QP, an action attached for
+**IBV_COMP_ACTION_OP_REMOTE_RDMA_WRITE** conflicts with one
+attached for either of the specific types.
 
 # RETURN VALUE
 

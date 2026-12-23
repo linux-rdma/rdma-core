@@ -151,6 +151,12 @@ static int close_xrcd(struct ibv_xrcd *xrcd)
 	return EOPNOTSUPP;
 }
 
+static int comp_action_wr_trigger_enable(struct ibv_comp_action *comp_action,
+					 struct ibv_comp_action_wr_trigger_attr *attr)
+{
+	return EOPNOTSUPP;
+}
+
 static void cq_event(struct ibv_cq *cq)
 {
 }
@@ -677,6 +683,7 @@ const struct verbs_context_ops verbs_dummy_ops = {
 	attach_mcast,
 	bind_mw,
 	close_xrcd,
+	comp_action_wr_trigger_enable,
 	cq_event,
 	create_ah,
 	create_comp_cntr,
@@ -820,6 +827,7 @@ void verbs_set_ops(struct verbs_context *vctx,
 	SET_PRIV_OP(ctx, attach_mcast);
 	SET_OP(ctx, bind_mw);
 	SET_OP(vctx, close_xrcd);
+	SET_PRIV_OP_IC(vctx, comp_action_wr_trigger_enable);
 	SET_PRIV_OP(ctx, cq_event);
 	SET_PRIV_OP(ctx, create_ah);
 	SET_PRIV_OP(ctx, create_cq);

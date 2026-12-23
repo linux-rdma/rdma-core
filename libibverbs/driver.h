@@ -388,6 +388,8 @@ struct verbs_context_ops {
 	int (*bind_mw)(struct ibv_qp *qp, struct ibv_mw *mw,
 		       struct ibv_mw_bind *mw_bind);
 	int (*close_xrcd)(struct ibv_xrcd *xrcd);
+	int (*comp_action_wr_trigger_enable)(struct ibv_comp_action *comp_action,
+					     struct ibv_comp_action_wr_trigger_attr *attr);
 	void (*cq_event)(struct ibv_cq *cq);
 	struct ibv_ah *(*create_ah)(struct ibv_pd *pd,
 				    struct ibv_ah_attr *attr);
@@ -814,6 +816,8 @@ int ibv_cmd_read_err_comp_cntr(struct ibv_comp_cntr *comp_cntr, uint64_t *value)
 int ibv_cmd_set_comp_cntr(struct ibv_comp_cntr *comp_cntr, uint64_t value);
 int ibv_cmd_set_err_comp_cntr(struct ibv_comp_cntr *comp_cntr, uint64_t value);
 int ibv_cmd_destroy_comp_action(struct ibv_comp_action *comp_action);
+int ibv_cmd_comp_action_wr_trigger_enable(struct ibv_comp_action *comp_action,
+					  struct ibv_comp_action_wr_trigger_attr *attr);
 int ibv_cmd_qp_attach_comp_action(struct ibv_qp *qp,
 				  struct ibv_comp_action *comp_action,
 				  struct ibv_qp_attach_comp_action_attr *attr);

@@ -13,6 +13,7 @@ rdma_man_pages(
   ibv_attach_counters_point_flow.3.md
   ibv_attach_mcast.3.md
   ibv_bind_mw.3
+  ibv_comp_action_enable_wr_trigger.3.md
   ibv_create_ah.3
   ibv_create_ah_from_wc.3
   ibv_create_comp_action.3.md
@@ -162,4 +163,8 @@ rdma_alias_man_pages(
   ibv_wr_post.3 ibv_wr_set_ud_addr.3
   ibv_wr_post.3 ibv_wr_set_xrc_srqn.3
   ibv_wr_post.3 ibv_wr_flush.3
+  ibv_wr_post.3 ibv_wr_set_local_comp_action.3
+  ibv_wr_post.3 ibv_wr_set_local_comp_action_with_data.3
+  ibv_wr_post.3 ibv_wr_set_remote_comp_action.3
+  ibv_wr_post.3 ibv_wr_set_remote_comp_action_with_data.3
   )
