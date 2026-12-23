@@ -21,6 +21,7 @@ from pyverbs.addr cimport GlobalRoute
 from pyverbs.device cimport Context
 from cpython.ref cimport PyObject
 from pyverbs.cq cimport CQ, CQEX
+from pyverbs.comp_action cimport CompAction
 from pyverbs.comp_cntr cimport CompCntr
 cimport pyverbs.libibverbs as v
 from pyverbs.xrcd cimport XRCD
@@ -1003,6 +1004,18 @@ cdef class QPAttachCompCntrAttr(PyverbsObject):
         return self.attr.op_mask
 
 
+cdef class QPAttachCompActionAttr(PyverbsObject):
+    """Attributes for attaching a completion action to a QP."""
+    def __init__(self, op_mask=0):
+        super().__init__()
+        self.attr.comp_mask = 0
+        self.attr.op_mask = op_mask
+
+    @property
+    def op_mask(self):
+        return self.attr.op_mask
+
+
 cdef class QP(PyverbsCM):
     def __init__(self, object creator not None, object init_attr not None,
                  QPAttr qp_attr=None):
@@ -1272,6 +1285,17 @@ cdef class QP(PyverbsCM):
         if rc != 0:
             raise PyverbsRDMAError('Failed to attach comp cntr to QP', rc)
 
+    def attach_comp_action(self, CompAction comp_action not None,
+                           QPAttachCompActionAttr attr not None):
+        """
+        Attach a completion action to this QP.
+        :param comp_action: The completion action to attach
+        :param attr: Attach attributes including op_mask
+        """
+        rc = v.ibv_qp_attach_comp_action(self.qp, comp_action.action, &attr.attr)
+        if rc != 0:
+            raise PyverbsRDMAError('Failed to attach comp action to QP', rc)
+
     def post_recv(self, RecvWR wr not None, RecvWR bad_wr=None):
         """
         Post a receive WR on the QP.
@@ -1517,6 +1541,18 @@ cdef class QPEx(QP):
             sge[i].lkey = sg_list[i].lkey
         v.ibv_wr_set_sge_list(self.qp_ex, num_sge, sge)
         free(sge)
+
+    def wr_set_local_comp_action(self, trigger_id):
+        v.ibv_wr_set_local_comp_action(self.qp_ex, trigger_id)
+
+    def wr_set_remote_comp_action(self, trigger_id):
+        v.ibv_wr_set_remote_comp_action(self.qp_ex, trigger_id)
+
+    def wr_set_local_comp_action_with_data(self, trigger_id, data):
+        v.ibv_wr_set_local_comp_action_with_data(self.qp_ex, trigger_id, data)
+
+    def wr_set_remote_comp_action_with_data(self, trigger_id, data):
+        v.ibv_wr_set_remote_comp_action_with_data(self.qp_ex, trigger_id, data)
 
     def wr_start(self):
         v.ibv_wr_start(self.qp_ex)

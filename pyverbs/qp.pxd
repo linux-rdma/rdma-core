@@ -33,6 +33,9 @@ cdef class QPRateLimitAttr(PyverbsObject):
 cdef class QPAttachCompCntrAttr(PyverbsObject):
     cdef v.ibv_qp_attach_comp_cntr_attr attr
 
+cdef class QPAttachCompActionAttr(PyverbsObject):
+    cdef v.ibv_qp_attach_comp_action_attr attr
+
 cdef class QP(PyverbsCM):
     cdef v.ibv_qp *qp
     cdef int type

@@ -252,11 +252,45 @@ cdef extern from 'infiniband/verbs.h':
         unsigned int    max_counters
         unsigned int    supported_qp_attach_ops
 
+    cdef struct ibv_comp_action_caps:
+        unsigned int    comp_mask
+        unsigned int    max_cntr_actions
+        unsigned long   cntr_max_value
+        unsigned int    cntr_supported_qp_attach_ops
+        unsigned int    cap_flags
+        unsigned int    max_trigger_ids
+        unsigned int    cntr_supported_wr_trigger_ops
+        unsigned int    max_mem_actions
+        unsigned int    mem_supported_wr_trigger_ops
+
+    cdef struct ibv_comp_action:
+        ibv_context     *context
+        unsigned int    handle
+        unsigned int    type
+        ibv_pd          *trigger_pd
+        unsigned int    trigger_id
+
     cdef struct ibv_comp_cntr:
         ibv_context     *context
         unsigned int    handle
-        unsigned long   comp_count_max_value
-        unsigned long   err_count_max_value
+        ibv_comp_action comp_action
+
+    cdef struct ibv_comp_mem_action:
+        ibv_comp_action comp_action
+
+    cdef struct ibv_comp_mem_action_init_attr:
+        unsigned int    comp_mask
+        unsigned int    flags
+        ibv_buf         *buf
+        unsigned long   offset
+        unsigned long   length
+        unsigned int    modify_size
+        unsigned int    modify_type
+
+    cdef struct ibv_comp_action_wr_trigger_attr:
+        unsigned int    comp_mask
+        unsigned int    flags
+        ibv_pd          *pd
 
     cdef struct ibv_comp_cntr_init_attr:
         unsigned int    comp_mask
@@ -532,6 +566,10 @@ cdef extern from 'infiniband/verbs.h':
         unsigned int    comp_mask
         unsigned int    op_mask
 
+    cdef struct ibv_qp_attach_comp_action_attr:
+        unsigned int    comp_mask
+        unsigned int    op_mask
+
     cdef struct ibv_parent_domain_init_attr:
         ibv_pd          *pd;
         uint32_t        comp_mask;
@@ -787,6 +825,13 @@ cdef extern from 'infiniband/verbs.h':
     int ibv_inc_err_comp_cntr(ibv_comp_cntr *comp_cntr, unsigned long amount)
     int ibv_read_comp_cntr(ibv_comp_cntr *comp_cntr, uint64_t *value)
     int ibv_read_err_comp_cntr(ibv_comp_cntr *comp_cntr, uint64_t *value)
+    int ibv_query_comp_action_caps(ibv_context *context,
+                                   ibv_comp_action_caps *caps)
+    ibv_comp_mem_action *ibv_create_comp_mem_action(ibv_context *context,
+                                                    ibv_comp_mem_action_init_attr *attr)
+    int ibv_destroy_comp_action(ibv_comp_action *comp_action)
+    int ibv_comp_action_enable_wr_trigger(ibv_comp_action *comp_action,
+                                          ibv_comp_action_wr_trigger_attr *attr)
     ibv_ah *ibv_create_ah(ibv_pd *pd, ibv_ah_attr *attr)
     int ibv_init_ah_from_wc(ibv_context *context, uint8_t port_num,
                             ibv_wc *wc, ibv_grh *grh, ibv_ah_attr *ah_attr)
@@ -803,6 +848,8 @@ cdef extern from 'infiniband/verbs.h':
     int ibv_destroy_qp(ibv_qp *qp)
     int ibv_qp_attach_comp_cntr(ibv_qp *qp, ibv_comp_cntr *comp_cntr,
                                 ibv_qp_attach_comp_cntr_attr *attr)
+    int ibv_qp_attach_comp_action(ibv_qp *qp, ibv_comp_action *comp_action,
+                                  ibv_qp_attach_comp_action_attr *attr)
     int ibv_post_recv(ibv_qp *qp, ibv_recv_wr *wr, ibv_recv_wr **bad_wr)
     int ibv_post_send(ibv_qp *qp, ibv_send_wr *wr, ibv_send_wr **bad_wr)
     int ibv_bind_mw(ibv_qp *qp, ibv_mw *mw, ibv_mw_bind *mw_bind)
@@ -854,6 +901,12 @@ cdef extern from 'infiniband/verbs.h':
     void ibv_wr_set_sge(ibv_qp_ex *qp, uint32_t lkey, uint64_t addr,
                         uint32_t length)
     void ibv_wr_set_sge_list(ibv_qp_ex *qp, size_t num_sge, ibv_sge *sg_list)
+    void ibv_wr_set_local_comp_action(ibv_qp_ex *qp, uint32_t trigger_id)
+    void ibv_wr_set_remote_comp_action(ibv_qp_ex *qp, uint32_t trigger_id)
+    void ibv_wr_set_local_comp_action_with_data(ibv_qp_ex *qp, uint32_t trigger_id,
+                                                uint64_t data)
+    void ibv_wr_set_remote_comp_action_with_data(ibv_qp_ex *qp, uint32_t trigger_id,
+                                                 uint64_t data)
     void ibv_wr_start(ibv_qp_ex *qp)
     int ibv_wr_complete(ibv_qp_ex *qp)
     void ibv_wr_abort(ibv_qp_ex *qp)

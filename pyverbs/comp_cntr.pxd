@@ -3,14 +3,14 @@
 
 #cython: language_level=3
 
-from pyverbs.base cimport PyverbsObject, PyverbsCM
+from pyverbs.base cimport PyverbsObject
+from pyverbs.comp_action cimport CompAction
 from pyverbs.device cimport Context
 cimport pyverbs.libibverbs as v
 
 cdef class CompCntrInitAttr(PyverbsObject):
     cdef v.ibv_comp_cntr_init_attr attr
 
-cdef class CompCntr(PyverbsCM):
+cdef class CompCntr(CompAction):
     cdef v.ibv_comp_cntr *comp_cntr
-    cdef Context ctx
     cpdef close(self)
