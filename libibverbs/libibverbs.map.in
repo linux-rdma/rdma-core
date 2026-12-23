@@ -209,6 +209,7 @@ IBVERBS_1.20 {
 	global:
 		_ibv_query_comp_action_caps;
 		ibv_comp_action_enable_wr_trigger;
+		ibv_create_comp_mem_action;
 		ibv_destroy_comp_action;
 		ibv_qp_attach_comp_action;
 } IBVERBS_1.19;
@@ -233,6 +234,7 @@ IBVERBS_PRIVATE_@IBVERBS_PABI_VERSION@ {
 		ibv_cmd_comp_action_wr_trigger_enable;
 		ibv_cmd_create_ah;
 		ibv_cmd_create_comp_cntr;
+		ibv_cmd_create_comp_mem_action;
 		ibv_cmd_create_counters;
 		ibv_cmd_create_cq;
 		ibv_cmd_create_cq_ex;

@@ -174,6 +174,13 @@ static struct ibv_comp_cntr *create_comp_cntr(struct ibv_context *context,
 	return NULL;
 }
 
+static struct ibv_comp_mem_action *create_comp_mem_action(struct ibv_context *context,
+							  struct ibv_comp_mem_action_init_attr *attr)
+{
+	errno = EOPNOTSUPP;
+	return NULL;
+}
+
 static struct ibv_counters *create_counters(struct ibv_context *context,
 					    struct ibv_counters_init_attr *init_attr)
 {
@@ -687,6 +694,7 @@ const struct verbs_context_ops verbs_dummy_ops = {
 	cq_event,
 	create_ah,
 	create_comp_cntr,
+	create_comp_mem_action,
 	create_counters,
 	create_cq,
 	create_cq_ex,
@@ -833,6 +841,7 @@ void verbs_set_ops(struct verbs_context *vctx,
 	SET_PRIV_OP(ctx, create_cq);
 	SET_PRIV_OP_IC(vctx, create_cq_ex);
 	SET_PRIV_OP_IC(vctx, create_comp_cntr);
+	SET_PRIV_OP_IC(vctx, create_comp_mem_action);
 	SET_OP2(vctx, ibv_create_flow, create_flow);
 	SET_OP(vctx, create_flow_action_esp);
 	SET_PRIV_OP(ctx, create_qp);
