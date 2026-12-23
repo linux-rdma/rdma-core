@@ -44,6 +44,8 @@ int efa_inc_comp_cntr(struct ibv_comp_cntr *ibvcc, uint64_t amount);
 int efa_inc_err_comp_cntr(struct ibv_comp_cntr *ibvcc, uint64_t amount);
 int efa_read_comp_cntr(struct ibv_comp_cntr *ibvcc, uint64_t *value);
 int efa_read_err_comp_cntr(struct ibv_comp_cntr *ibvcc, uint64_t *value);
+struct ibv_comp_mem_action *efa_create_comp_mem_action(struct ibv_context *ibvctx,
+						       struct ibv_comp_mem_action_init_attr *attr);
 int efa_destroy_comp_action(struct ibv_comp_action *comp_action);
 
 struct ibv_qp *efa_create_qp(struct ibv_pd *ibvpd,
