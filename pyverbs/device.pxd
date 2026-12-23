@@ -24,6 +24,7 @@ cdef class Context(PyverbsCM):
     cdef object sched_nodes
     cdef object sched_leafs
     cdef object comp_cntrs
+    cdef object comp_actions
     cdef object dr_domains
     cdef object wqs
     cdef object rwq_ind_tbls
@@ -66,6 +67,9 @@ cdef class DeviceAttrEx(PyverbsObject):
 
 cdef class CompCntrCaps(PyverbsObject):
     cdef v.ibv_comp_cntr_caps caps
+
+cdef class CompActionCaps(PyverbsObject):
+    cdef v.ibv_comp_action_caps caps
 
 cdef class AllocDmAttr(PyverbsObject):
     cdef v.ibv_alloc_dm_attr alloc_dm_attr

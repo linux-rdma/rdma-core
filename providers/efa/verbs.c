@@ -30,6 +30,13 @@
 #define EFA_IO_TX_DESC_SIZE_64	(sizeof(struct efa_io_tx_wqe))
 #define EFA_IO_TX_DESC_SIZE_128 (sizeof(struct efa_io_tx_wqe_128))
 
+/* The completion action block occupies the tail of the wide WQE */
+#define EFA_SQ_ACTION_BLOCK_OFFSET \
+	(EFA_IO_TX_DESC_SIZE_128 - sizeof(struct efa_io_action_with_data_block))
+/* The action block takes the tail of the inline area of the wide WQE */
+#define EFA_SQ_ACTION_MAX_INLINE_DATA \
+	(EFA_IO_TX_DESC_INLINE_MAX_SIZE_128 - sizeof(struct efa_io_action_with_data_block))
+
 static bool is_buf_cleared(void *buf, size_t len)
 {
 	int i;
@@ -111,6 +118,7 @@ int efa_query_device_ex(struct ibv_context *context,
 
 int efa_query_device_ctx(struct efa_context *ctx)
 {
+	struct ibv_comp_action_caps comp_action_caps = {};
 	struct efa_query_device_ex_resp resp = {};
 	struct ibv_device_attr_ex attr;
 	size_t resp_size = sizeof(resp);
@@ -145,6 +153,10 @@ int efa_query_device_ctx(struct efa_context *ctx)
 	}
 
 	ctx->max_wr_rdma_sge = attr.orig_attr.max_sge_rd;
+
+	if (!ibv_cmd_query_comp_action_caps(&ctx->ibvctx.context, &comp_action_caps,
+					    sizeof(comp_action_caps)))
+		ctx->comp_action_cap_flags = comp_action_caps.cap_flags;
 	qp_table_sz = roundup_pow_of_two(attr.orig_attr.max_qp);
 	ctx->qp_table_sz_m1 = qp_table_sz - 1;
 
@@ -622,6 +634,7 @@ static enum ibv_wc_status to_ibv_status(enum efa_io_comp_status status)
 	case EFA_IO_COMP_STATUS_LOCAL_ERROR_QP_INTERNAL_ERROR:
 	case EFA_IO_COMP_STATUS_LOCAL_ERROR_UNSUPPORTED_OP:
 	case EFA_IO_COMP_STATUS_LOCAL_ERROR_INVALID_AH:
+	case EFA_IO_COMP_STATUS_LOCAL_ERROR_INVALID_ACTION:
 		return IBV_WC_LOC_QP_OP_ERR;
 	case EFA_IO_COMP_STATUS_LOCAL_ERROR_INVALID_LKEY:
 		return IBV_WC_LOC_PROT_ERR;
@@ -637,6 +650,7 @@ static enum ibv_wc_status to_ibv_status(enum efa_io_comp_status status)
 		return IBV_WC_BAD_RESP_ERR;
 	case EFA_IO_COMP_STATUS_REMOTE_ERROR_FEATURE_MISMATCH:
 	case EFA_IO_COMP_STATUS_REMOTE_ERROR_BAD_LENGTH:
+	case EFA_IO_COMP_STATUS_REMOTE_ERROR_INVALID_ACTION:
 		return IBV_WC_REM_INV_REQ_ERR;
 	case EFA_IO_COMP_STATUS_LOCAL_ERROR_UNRESP_REMOTE:
 	case EFA_IO_COMP_STATUS_LOCAL_ERROR_UNREACH_REMOTE:
@@ -1500,15 +1514,15 @@ static struct ibv_comp_cntr *efa_create_comp_cntr_impl(struct ibv_context *ibvct
 {
 	uint32_t supported_efa_flags = EFADV_COMP_CNTR_INIT_WITH_COMP_EXTERNAL_MEM |
 				       EFADV_COMP_CNTR_INIT_WITH_ERR_EXTERNAL_MEM;
-	DECLARE_COMMAND_BUFFER_LINK(cmdb, UVERBS_OBJECT_COMP_CNTR,
+	DECLARE_COMMAND_BUFFER_LINK(cmdb, UVERBS_OBJECT_COMP_ACTION,
 				    UVERBS_METHOD_COMP_CNTR_CREATE, 2, NULL);
 	struct ib_uverbs_buffer_desc comp_desc = {};
 	struct ib_uverbs_buffer_desc err_desc = {};
 	struct efa_comp_cntr *cc;
 	int err;
 
-	if (attr->comp_mask || attr->flags ||
-	    attr->type != IBV_COMP_CNTR_TYPE_WRS ||
+	if (!check_comp_mask(attr->comp_mask, IBV_COMP_CNTR_INIT_ATTR_COMP_ACTION) ||
+	    attr->flags || attr->type != IBV_COMP_CNTR_TYPE_WRS ||
 	    efa_attr->comp_mask ||
 	    !check_comp_mask(efa_attr->flags, supported_efa_flags) ||
 	    !efa_comp_cntr_mem_type_supported(efa_attr->comp_cntr_ext_mem.type) ||
@@ -1533,7 +1547,7 @@ static struct ibv_comp_cntr *efa_create_comp_cntr_impl(struct ibv_context *ibvct
 		cc->comp_ptr = &cc->comp_val;
 	}
 
-	fill_attr_in_ptr(cmdb, EFA_IB_ATTR_CREATE_COMP_CNTR_COMP_BUFFER, &comp_desc);
+	fill_attr_in_ptr(cmdb, EFA_IB_ATTR_COMP_CNTR_CREATE_COMP_BUFFER, &comp_desc);
 
 	if (efa_attr->flags & EFADV_COMP_CNTR_INIT_WITH_ERR_EXTERNAL_MEM) {
 		efa_fill_buffer_desc_from_mem_loc(&err_desc, &efa_attr->err_cntr_ext_mem,
@@ -1544,7 +1558,7 @@ static struct ibv_comp_cntr *efa_create_comp_cntr_impl(struct ibv_context *ibvct
 		cc->err_ptr = &cc->err_val;
 	}
 
-	fill_attr_in_ptr(cmdb, EFA_IB_ATTR_CREATE_COMP_CNTR_ERR_BUFFER, &err_desc);
+	fill_attr_in_ptr(cmdb, EFA_IB_ATTR_COMP_CNTR_CREATE_ERR_BUFFER, &err_desc);
 
 	err = ibv_cmd_create_comp_cntr(ibvctx, &cc->ibv_comp_cntr, cmdb);
 	if (err) {
@@ -1583,19 +1597,6 @@ struct ibv_comp_cntr *efadv_create_comp_cntr(struct ibv_context *ibvctx,
 	}
 
 	return efa_create_comp_cntr_impl(ibvctx, attr, efa_attr);
-}
-
-int efa_destroy_comp_cntr(struct ibv_comp_cntr *ibvcc)
-{
-	struct efa_comp_cntr *cc = to_efa_comp_cntr(ibvcc);
-	int err;
-
-	err = ibv_cmd_destroy_comp_cntr(ibvcc);
-	if (err)
-		return err;
-
-	free(cc);
-	return 0;
 }
 
 int efa_set_comp_cntr(struct ibv_comp_cntr *ibvcc, uint64_t value)
@@ -1637,6 +1638,63 @@ int efa_read_err_comp_cntr(struct ibv_comp_cntr *ibvcc, uint64_t *value)
 		return EOPNOTSUPP;
 
 	*value = *cc->err_ptr;
+	return 0;
+}
+
+struct ibv_comp_mem_action *efa_create_comp_mem_action(struct ibv_context *ibvctx,
+						       struct ibv_comp_mem_action_init_attr *attr)
+{
+	struct ibv_comp_mem_action *mem_action;
+	int err;
+
+	if (attr->modify_type != IBV_COMP_MEM_ACTION_SET_INITIATOR_OFF_VAL) {
+		verbs_err(verbs_get_ctx(ibvctx), "Unsupported modify type %u\n",
+			  attr->modify_type);
+		errno = EOPNOTSUPP;
+		return NULL;
+	}
+
+	if (!attr->buf || (attr->modify_size != 1 && attr->modify_size != 2 &&
+			   attr->modify_size != 4)) {
+		verbs_err(verbs_get_ctx(ibvctx), "Invalid memory action attributes\n");
+		errno = EINVAL;
+		return NULL;
+	}
+
+	mem_action = calloc(1, sizeof(*mem_action));
+	if (!mem_action) {
+		errno = ENOMEM;
+		return NULL;
+	}
+
+	err = ibv_cmd_create_comp_mem_action(ibvctx, mem_action, attr, NULL);
+	if (err) {
+		verbs_err(verbs_get_ctx(ibvctx), "Failed to create memory action\n");
+		free(mem_action);
+		errno = err;
+		return NULL;
+	}
+
+	return mem_action;
+}
+
+int efa_destroy_comp_action(struct ibv_comp_action *comp_action)
+{
+	int err;
+
+	err = ibv_cmd_destroy_comp_action(comp_action);
+	if (err)
+		return err;
+
+	switch (comp_action->type) {
+	case IBV_COMP_ACTION_TYPE_CNTR:
+		free(container_of(comp_action, struct efa_comp_cntr, ibv_comp_cntr.comp_action));
+		break;
+	case IBV_COMP_ACTION_TYPE_MEM:
+		free(container_of(comp_action, struct ibv_comp_mem_action, comp_action));
+		break;
+	}
+
 	return 0;
 }
 
@@ -1891,18 +1949,30 @@ static void efa_qp_init_indices(struct efa_qp *qp)
 	qp->rq.wq.wrid_idx_pool_next = 0;
 }
 
-static int efa_calc_sq_wqe_size(uint32_t max_inline_data, bool inline_write_enabled)
+/* Inline data a send queue accepts: the action block takes the tail of the wide WQE's inline area */
+static uint32_t efa_sq_max_inline_data(struct efa_context *ctx, bool actions_enabled)
 {
-	if (max_inline_data > EFA_IO_TX_DESC_INLINE_MAX_SIZE || inline_write_enabled)
+	if (actions_enabled)
+		return min_t(uint32_t, ctx->inline_buf_size_ex, EFA_SQ_ACTION_MAX_INLINE_DATA);
+
+	return ctx->inline_buf_size_ex;
+}
+
+static int efa_calc_sq_wqe_size(uint32_t max_inline_data, bool inline_write_enabled,
+				bool actions_enabled)
+{
+	if (max_inline_data > EFA_IO_TX_DESC_INLINE_MAX_SIZE ||
+	    inline_write_enabled || actions_enabled)
 		return EFA_IO_TX_DESC_SIZE_128;
 
 	return EFA_IO_TX_DESC_SIZE_64;
 }
 
 static int efa_calc_sq_max_depth(struct efa_context *ctx, uint32_t max_inline_data,
-				 bool write_with_inline)
+				 bool write_with_inline, bool actions_enabled)
 {
-	int sq_wqe_size = efa_calc_sq_wqe_size(max_inline_data, write_with_inline);
+	int sq_wqe_size = efa_calc_sq_wqe_size(max_inline_data, write_with_inline,
+					       actions_enabled);
 
 	return rounddown_pow_of_two(ctx->max_llq_size / sq_wqe_size);
 }
@@ -1911,7 +1981,9 @@ int efadv_get_max_sq_depth(struct ibv_context *ibvctx, struct efadv_sq_depth_att
 			   uint32_t inlen)
 {
 	bool write_with_inline = !!(attr->flags & EFADV_SQ_DEPTH_ATTR_INLINE_WRITE);
+	bool actions_enabled = !!(attr->flags & EFADV_SQ_DEPTH_ATTR_COMP_ACTION);
 	struct efa_context *ctx = to_efa_context(ibvctx);
+	uint32_t max_inline_data;
 
 	if (!is_efa_dev(ibvctx->device)) {
 		verbs_err(verbs_get_ctx(ibvctx), "Not an EFA device\n");
@@ -1920,6 +1992,12 @@ int efadv_get_max_sq_depth(struct ibv_context *ibvctx, struct efadv_sq_depth_att
 
 	if (!vext_field_avail(typeof(*attr), max_inline_data, inlen) || attr->comp_mask) {
 		verbs_err(verbs_get_ctx(ibvctx), "Compatibility issues\n");
+		return -EINVAL;
+	}
+
+	if (!check_comp_mask(attr->flags, EFADV_SQ_DEPTH_ATTR_INLINE_WRITE |
+					  EFADV_SQ_DEPTH_ATTR_COMP_ACTION)) {
+		verbs_err(verbs_get_ctx(ibvctx), "Unsupported flags %#x\n", attr->flags);
 		return -EINVAL;
 	}
 
@@ -1935,13 +2013,40 @@ int efadv_get_max_sq_depth(struct ibv_context *ibvctx, struct efadv_sq_depth_att
 		return -EINVAL;
 	}
 
-	if (attr->max_inline_data > ctx->inline_buf_size_ex) {
+	max_inline_data = efa_sq_max_inline_data(ctx, actions_enabled);
+	if (attr->max_inline_data > max_inline_data) {
 		verbs_err(verbs_get_ctx(ibvctx), "Max inline data %u > %u\n", attr->max_inline_data,
-			  ctx->inline_buf_size_ex);
+			  max_inline_data);
 		return -EINVAL;
 	}
 
-	return efa_calc_sq_max_depth(ctx, attr->max_inline_data, write_with_inline);
+	return efa_calc_sq_max_depth(ctx, attr->max_inline_data, write_with_inline,
+				     actions_enabled);
+}
+
+int efadv_get_max_inline_data(struct ibv_context *ibvctx,
+			      struct efadv_inline_data_attr *attr, uint32_t inlen)
+{
+	struct efa_context *ctx = to_efa_context(ibvctx);
+
+	if (!is_efa_dev(ibvctx->device)) {
+		verbs_err(verbs_get_ctx(ibvctx), "Not an EFA device\n");
+		return -EOPNOTSUPP;
+	}
+
+	if (!vext_field_avail(typeof(*attr), reserved, inlen) || attr->comp_mask ||
+	    !is_reserved_cleared(attr->reserved)) {
+		verbs_err(verbs_get_ctx(ibvctx), "Compatibility issues\n");
+		return -EINVAL;
+	}
+
+	if (!check_comp_mask(attr->flags, EFADV_INLINE_DATA_ATTR_COMP_ACTION)) {
+		verbs_err(verbs_get_ctx(ibvctx), "Unsupported flags %#x\n", attr->flags);
+		return -EINVAL;
+	}
+
+	return (int)efa_sq_max_inline_data(ctx,
+					   !!(attr->flags & EFADV_INLINE_DATA_ATTR_COMP_ACTION));
 }
 
 static int efa_calc_rq_max_depth(struct efa_context *ctx, uint32_t max_recv_sge)
@@ -1973,6 +2078,13 @@ int efadv_get_max_rq_depth(struct ibv_context *ibvctx, struct efadv_rq_depth_att
 	return efa_calc_rq_max_depth(ctx, attr->max_recv_sge);
 }
 
+static bool efa_qp_actions_enabled(struct ibv_qp_init_attr_ex *attr)
+{
+	return (attr->comp_mask & IBV_QP_INIT_ATTR_SEND_OPS_FLAGS) &&
+	       (attr->send_ops_flags & (IBV_QP_EX_WITH_COMP_ACTION |
+					IBV_QP_EX_WITH_COMP_ACTION_WITH_DATA));
+}
+
 static void efa_setup_qp(struct efa_context *ctx,
 			 struct efa_qp *qp,
 			 struct ibv_qp_init_attr_ex *attr,
@@ -1980,12 +2092,15 @@ static void efa_setup_qp(struct efa_context *ctx,
 			 size_t page_size)
 {
 	bool inline_write_enabled = !!(efa_attr->flags & EFADV_QP_FLAGS_INLINE_WRITE);
+	bool actions_enabled = efa_qp_actions_enabled(attr);
 	struct ibv_qp_cap *cap = &attr->cap;
 	uint16_t rq_desc_cnt;
 
 	efa_qp_init_indices(qp);
 
-	qp->sq.wqe_size = efa_calc_sq_wqe_size(cap->max_inline_data, inline_write_enabled);
+	qp->sq.wqe_size = efa_calc_sq_wqe_size(cap->max_inline_data, inline_write_enabled,
+					       actions_enabled);
+	qp->sq.action_block_enabled = actions_enabled;
 	qp->sq.wq.wqe_cnt = roundup_pow_of_two(max_t(uint32_t, cap->max_send_wr,
 						     ctx->min_sq_wr));
 	qp->sq.wq.max_sge = cap->max_send_sge;
@@ -2053,6 +2168,10 @@ static int efa_check_qp_attr(struct efa_context *ctx,
 	}
 	if (EFA_DEV_CAP(ctx, UNSOLICITED_WRITE_RECV))
 		supp_efa_flags |= EFADV_QP_FLAGS_UNSOLICITED_WRITE_RECV;
+	if (ctx->comp_action_cap_flags & IBV_COMP_ACTION_CAP_WR_TRIGGER)
+		supp_srd_send_ops_mask |= IBV_QP_EX_WITH_COMP_ACTION;
+	if (ctx->comp_action_cap_flags & IBV_COMP_ACTION_CAP_WR_TRIGGER_WITH_DATA)
+		supp_srd_send_ops_mask |= IBV_QP_EX_WITH_COMP_ACTION_WITH_DATA;
 
 #define EFA_CREATE_QP_SUPP_ATTR_MASK \
 	(IBV_QP_INIT_ATTR_PD | IBV_QP_INIT_ATTR_SEND_OPS_FLAGS)
@@ -2129,7 +2248,9 @@ static int efa_check_qp_limits(struct efa_context *ctx,
 			       struct efadv_qp_init_attr *efa_attr)
 {
 	bool inline_write_enabled = !!(efa_attr->flags & EFADV_QP_FLAGS_INLINE_WRITE);
+	bool actions_enabled = efa_qp_actions_enabled(attr);
 	int sq_max_depth, rq_max_depth;
+	uint32_t max_inline_data;
 
 	if (attr->cap.max_send_sge > ctx->max_sq_sge) {
 		verbs_err(&ctx->ibvctx,
@@ -2145,7 +2266,8 @@ static int efa_check_qp_limits(struct efa_context *ctx,
 		return EINVAL;
 	}
 
-	sq_max_depth = efa_calc_sq_max_depth(ctx, attr->cap.max_inline_data, inline_write_enabled);
+	sq_max_depth = efa_calc_sq_max_depth(ctx, attr->cap.max_inline_data,
+					     inline_write_enabled, actions_enabled);
 	if (attr->cap.max_send_wr > sq_max_depth) {
 		verbs_err(&ctx->ibvctx,
 			  "Max Send WR %u > %u\n", attr->cap.max_send_wr, sq_max_depth);
@@ -2160,10 +2282,11 @@ static int efa_check_qp_limits(struct efa_context *ctx,
 		return EINVAL;
 	}
 
-	if (attr->cap.max_inline_data > ctx->inline_buf_size_ex) {
+	max_inline_data = efa_sq_max_inline_data(ctx, actions_enabled);
+	if (attr->cap.max_inline_data > max_inline_data) {
 		verbs_err(&ctx->ibvctx,
 			  "Max inline data %u > %u\n", attr->cap.max_inline_data,
-			  ctx->inline_buf_size_ex);
+			  max_inline_data);
 		return EINVAL;
 	}
 
@@ -2215,6 +2338,11 @@ static struct ibv_qp *create_qp(struct ibv_context *ibvctx,
 
 	if (qp->sq.wq.req_id_64_bit)
 		req.flags |= EFA_CREATE_QP_WITH_SQ_64_BIT_REQ_ID;
+
+	if (qp->sq.action_block_enabled) {
+		req.wqe_blocks_enablement |= EFA_CREATE_QP_WQE_BLOCK_ACTION_WITH_DATA;
+		req.action_with_data_wqe_offset = EFA_SQ_ACTION_BLOCK_OFFSET;
+	}
 
 	err = ibv_cmd_create_qp_ex(ibvctx, &qp->verbs_qp,
 				   attr, &req.ibv_cmd, sizeof(req),
@@ -2393,12 +2521,6 @@ int efa_modify_qp(struct ibv_qp *ibvqp, struct ibv_qp_attr *attr,
 	return 0;
 }
 
-int efa_qp_attach_comp_cntr(struct ibv_qp *qp, struct ibv_comp_cntr *comp_cntr,
-			    struct ibv_qp_attach_comp_cntr_attr *attr)
-{
-	return ibv_cmd_qp_attach_comp_cntr(qp, comp_cntr, attr);
-}
-
 int efa_query_qp(struct ibv_qp *ibvqp, struct ibv_qp_attr *attr,
 		 int attr_mask, struct ibv_qp_init_attr *init_attr)
 {
@@ -2429,11 +2551,19 @@ int efadv_query_qp_wqs(struct ibv_qp *ibvqp, struct efadv_wq_attr *sq_attr,
 	sq_attr->num_entries = qp->sq.wq.wqe_cnt;
 	sq_attr->doorbell = qp->sq.wq.db;
 	sq_attr->max_batch = qp->sq.max_batch_wr;
-	if (vext_field_avail(typeof(*sq_attr), reserved, inlen)) {
+	if (vext_field_avail(typeof(*sq_attr), caps, inlen)) {
 		sq_attr->caps = 0;
-		memset(sq_attr->reserved, 0, sizeof(sq_attr->reserved));
 		if (qp->sq.wq.req_id_64_bit)
 			sq_attr->caps |= EFADV_WQ_CAPS_64_BIT_REQ_ID;
+	}
+
+	if (vext_field_avail(typeof(*sq_attr), comp_action_with_data_block_offset, inlen)) {
+		sq_attr->wqe_blocks = 0;
+		sq_attr->comp_action_with_data_block_offset = 0;
+		if (qp->sq.action_block_enabled) {
+			sq_attr->wqe_blocks |= EFADV_WQE_BLOCK_COMP_ACTION_WITH_DATA;
+			sq_attr->comp_action_with_data_block_offset = EFA_SQ_ACTION_BLOCK_OFFSET;
+		}
 	}
 
 	rq_attr->comp_mask = 0;
@@ -2442,9 +2572,12 @@ int efadv_query_qp_wqs(struct ibv_qp *ibvqp, struct efadv_wq_attr *sq_attr,
 	rq_attr->num_entries = qp->rq.wq.desc_mask + 1;
 	rq_attr->doorbell = qp->rq.wq.db;
 	rq_attr->max_batch = rq_attr->num_entries;
-	if (vext_field_avail(typeof(*rq_attr), reserved, inlen)) {
-		memset(rq_attr->reserved, 0, sizeof(rq_attr->reserved));
+	if (vext_field_avail(typeof(*rq_attr), caps, inlen))
 		rq_attr->caps = 0;
+
+	if (vext_field_avail(typeof(*rq_attr), comp_action_with_data_block_offset, inlen)) {
+		rq_attr->wqe_blocks = 0;
+		rq_attr->comp_action_with_data_block_offset = 0;
 	}
 
 	return 0;
@@ -3214,6 +3347,56 @@ static void efa_send_wr_set_processing_hints(struct efadv_qp *efadv_qp, uint32_t
 	EFA_SET(&qp->sq.curr_tx_wqe.md->ctrl3, EFA_IO_TX_META_DESC_PROCESSING_HINTS, wqe_hints);
 }
 
+static struct efa_io_action_with_data_block *efa_wqe_action_block(struct efa_tx_wqe_ctx *wqe)
+{
+	return (struct efa_io_action_with_data_block *)((uint8_t *)wqe->buff +
+							 EFA_SQ_ACTION_BLOCK_OFFSET);
+}
+
+static void efa_send_wr_set_local_comp_action_with_data(struct ibv_qp_ex *ibvqpx,
+							uint32_t trigger_id,
+							uint64_t data)
+{
+	struct efa_qp *qp = to_efa_qp_ex(ibvqpx);
+	struct efa_tx_wqe_ctx *wqe = &qp->sq.curr_tx_wqe;
+	struct efa_io_action_with_data_block *block;
+
+	if (unlikely(qp->wr_session_err))
+		return;
+
+	block = efa_wqe_action_block(wqe);
+	block->local_action_handle = trigger_id;
+	block->local_action_data = data;
+	EFA_SET(&wqe->md->ctrl2, EFA_IO_TX_META_DESC_LOCAL_ACTION_REQ, 1);
+}
+
+static void efa_send_wr_set_remote_comp_action_with_data(struct ibv_qp_ex *ibvqpx,
+							 uint32_t trigger_id,
+							 uint64_t data)
+{
+	struct efa_qp *qp = to_efa_qp_ex(ibvqpx);
+	struct efa_tx_wqe_ctx *wqe = &qp->sq.curr_tx_wqe;
+	struct efa_io_action_with_data_block *block;
+
+	if (unlikely(qp->wr_session_err))
+		return;
+
+	block = efa_wqe_action_block(wqe);
+	block->remote_action_handle = trigger_id;
+	block->remote_action_data = data;
+	EFA_SET(&wqe->md->ctrl2, EFA_IO_TX_META_DESC_REMOTE_ACTION_REQ, 1);
+}
+
+static void efa_send_wr_set_local_comp_action(struct ibv_qp_ex *ibvqpx, uint32_t trigger_id)
+{
+	efa_send_wr_set_local_comp_action_with_data(ibvqpx, trigger_id, 0);
+}
+
+static void efa_send_wr_set_remote_comp_action(struct ibv_qp_ex *ibvqpx, uint32_t trigger_id)
+{
+	efa_send_wr_set_remote_comp_action_with_data(ibvqpx, trigger_id, 0);
+}
+
 static void efa_send_wr_start(struct ibv_qp_ex *ibvqpx)
 {
 	struct efa_qp *qp = to_efa_qp_ex(ibvqpx);
@@ -3349,6 +3532,18 @@ static void efa_qp_fill_wr_pfns(struct efa_qp *qp,
 	ibvqpx->wr_set_sge = efa_send_wr_set_sge;
 	ibvqpx->wr_set_sge_list = efa_send_wr_set_sge_list;
 	ibvqpx->wr_set_ud_addr = efa_send_wr_set_addr;
+
+	if (attr_ex->send_ops_flags & IBV_QP_EX_WITH_COMP_ACTION) {
+		ibvqpx->wr_set_local_comp_action = efa_send_wr_set_local_comp_action;
+		ibvqpx->wr_set_remote_comp_action = efa_send_wr_set_remote_comp_action;
+	}
+
+	if (attr_ex->send_ops_flags & IBV_QP_EX_WITH_COMP_ACTION_WITH_DATA) {
+		ibvqpx->wr_set_local_comp_action_with_data =
+			efa_send_wr_set_local_comp_action_with_data;
+		ibvqpx->wr_set_remote_comp_action_with_data =
+			efa_send_wr_set_remote_comp_action_with_data;
+	}
 
 	if (efa_attr->wr_flags & EFADV_WR_EX_WITH_PROCESSING_HINTS)
 		qp->dv_qp.wr_set_processing_hints = efa_send_wr_set_processing_hints;

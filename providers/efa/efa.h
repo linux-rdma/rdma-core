@@ -42,6 +42,7 @@ struct efa_context {
 	uint16_t max_wr_rdma_sge;
 	uint16_t max_tx_batch;
 	uint16_t min_sq_wr;
+	uint32_t comp_action_cap_flags;
 	size_t cqe_size;
 	size_t ex_cqe_size;
 	struct efa_qp **qp_table;
@@ -170,6 +171,8 @@ struct efa_sq {
 	size_t max_wr_rdma_sge;
 	uint16_t max_batch_wr;
 	uint16_t wqe_size;
+	/* WQEs carry the action block at EFA_SQ_ACTION_BLOCK_OFFSET */
+	bool action_block_enabled;
 	bool inline_write_enabled;
 
 	/* Buffer for pending WR entries in the current session */

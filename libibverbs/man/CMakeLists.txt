@@ -13,8 +13,10 @@ rdma_man_pages(
   ibv_attach_counters_point_flow.3.md
   ibv_attach_mcast.3.md
   ibv_bind_mw.3
+  ibv_comp_action_enable_wr_trigger.3.md
   ibv_create_ah.3
   ibv_create_ah_from_wc.3
+  ibv_create_comp_action.3.md
   ibv_create_comp_channel.3
   ibv_create_comp_cntr.3.md
   ibv_create_counters.3.md
@@ -60,7 +62,9 @@ rdma_man_pages(
   ibv_post_send.3
   ibv_post_srq_ops.3
   ibv_post_srq_recv.3
+  ibv_qp_attach_comp_action.3.md
   ibv_qp_attach_comp_cntr.3.md
+  ibv_query_comp_action_caps.3.md
   ibv_query_comp_cntr_caps.3.md
   ibv_query_device.3
   ibv_query_device_ex.3
@@ -119,6 +123,8 @@ rdma_alias_man_pages(
   ibv_create_flow.3 ibv_destroy_flow.3
   ibv_create_flow_action.3 ibv_destroy_flow_action.3
   ibv_create_flow_action.3 ibv_modify_flow_action.3
+  ibv_create_comp_action.3 ibv_create_comp_mem_action.3
+  ibv_create_comp_action.3 ibv_destroy_comp_action.3
   ibv_create_qp.3 ibv_destroy_qp.3
   ibv_create_rwq_ind_table.3 ibv_destroy_rwq_ind_table.3
   ibv_create_srq.3 ibv_destroy_srq.3
@@ -158,4 +164,8 @@ rdma_alias_man_pages(
   ibv_wr_post.3 ibv_wr_set_ud_addr.3
   ibv_wr_post.3 ibv_wr_set_xrc_srqn.3
   ibv_wr_post.3 ibv_wr_flush.3
+  ibv_wr_post.3 ibv_wr_set_local_comp_action.3
+  ibv_wr_post.3 ibv_wr_set_local_comp_action_with_data.3
+  ibv_wr_post.3 ibv_wr_set_remote_comp_action.3
+  ibv_wr_post.3 ibv_wr_set_remote_comp_action_with_data.3
   )

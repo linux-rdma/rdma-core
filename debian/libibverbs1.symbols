@@ -17,7 +17,9 @@ libibverbs.so.1 libibverbs1 #MINVER#
  IBVERBS_1.17@IBVERBS_1.17 64
  IBVERBS_1.18@IBVERBS_1.18 65
  IBVERBS_1.19@IBVERBS_1.19 66
+ IBVERBS_1.20@IBVERBS_1.20 67
  (symver)IBVERBS_PRIVATE_67 67
+ _ibv_query_comp_action_caps@IBVERBS_1.20 67
  _ibv_query_comp_cntr_caps@IBVERBS_1.18 65
  _ibv_query_gid_ex@IBVERBS_1.11 32
  _ibv_query_gid_table@IBVERBS_1.11 32
@@ -34,6 +36,7 @@ libibverbs.so.1 libibverbs1 #MINVER#
  ibv_attach_mcast@IBVERBS_1.1 1.1.6
  ibv_close_device@IBVERBS_1.0 1.1.6
  ibv_close_device@IBVERBS_1.1 1.1.6
+ ibv_comp_action_enable_wr_trigger@IBVERBS_1.20 67
  ibv_copy_ah_attr_from_kern@IBVERBS_1.1 1.1.6
  ibv_copy_path_rec_from_kern@IBVERBS_1.0 1.1.6
  ibv_copy_path_rec_to_kern@IBVERBS_1.0 1.1.6
@@ -43,6 +46,7 @@ libibverbs.so.1 libibverbs1 #MINVER#
  ibv_create_ah_from_wc@IBVERBS_1.1 1.1.6
  ibv_create_comp_channel@IBVERBS_1.0 1.1.6
  ibv_create_comp_cntr@IBVERBS_1.18 65
+ ibv_create_comp_mem_action@IBVERBS_1.20 67
  ibv_create_cq@IBVERBS_1.0 1.1.6
  ibv_create_cq@IBVERBS_1.1 1.1.6
  ibv_create_qp@IBVERBS_1.0 1.1.6
@@ -56,6 +60,7 @@ libibverbs.so.1 libibverbs1 #MINVER#
  ibv_dereg_mr@IBVERBS_1.1 1.1.6
  ibv_destroy_ah@IBVERBS_1.0 1.1.6
  ibv_destroy_ah@IBVERBS_1.1 1.1.6
+ ibv_destroy_comp_action@IBVERBS_1.20 67
  ibv_destroy_comp_channel@IBVERBS_1.0 1.1.6
  ibv_destroy_comp_cntr@IBVERBS_1.18 65
  ibv_destroy_cq@IBVERBS_1.0 1.1.6
@@ -105,6 +110,7 @@ libibverbs.so.1 libibverbs1 #MINVER#
  ibv_open_device@IBVERBS_1.0 1.1.6
  ibv_open_device@IBVERBS_1.1 1.1.6
  ibv_port_state_str@IBVERBS_1.1 1.1.6
+ ibv_qp_attach_comp_action@IBVERBS_1.20 67
  ibv_qp_attach_comp_cntr@IBVERBS_1.18 65
  ibv_qp_to_qp_ex@IBVERBS_1.6 24
  ibv_query_device@IBVERBS_1.0 1.1.6

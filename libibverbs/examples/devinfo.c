@@ -524,6 +524,52 @@ static void print_comp_cntr_attach_ops(uint32_t ops)
 		printf("\t\t\t\t\tQP_ATTACH_REMOTE_RDMA_WRITE\n");
 }
 
+static void print_comp_action_ops(const char *name, uint32_t ops)
+{
+	printf("\t\t%s:\n", name);
+	if (ops & IBV_COMP_ACTION_OP_SEND)
+		printf("\t\t\t\t\tSEND\n");
+	if (ops & IBV_COMP_ACTION_OP_RECV)
+		printf("\t\t\t\t\tRECV\n");
+	if (ops & IBV_COMP_ACTION_OP_RDMA_READ)
+		printf("\t\t\t\t\tRDMA_READ\n");
+	if (ops & IBV_COMP_ACTION_OP_REMOTE_RDMA_READ)
+		printf("\t\t\t\t\tREMOTE_RDMA_READ\n");
+	if (ops & IBV_COMP_ACTION_OP_RDMA_WRITE)
+		printf("\t\t\t\t\tRDMA_WRITE\n");
+	if (ops & IBV_COMP_ACTION_OP_REMOTE_RDMA_WRITE)
+		printf("\t\t\t\t\tREMOTE_RDMA_WRITE\n");
+	if (ops & IBV_COMP_ACTION_OP_REMOTE_RDMA_WRITE_WITHOUT_IMM)
+		printf("\t\t\t\t\tREMOTE_RDMA_WRITE_WITHOUT_IMM\n");
+	if (ops & IBV_COMP_ACTION_OP_REMOTE_RDMA_WRITE_WITH_IMM)
+		printf("\t\t\t\t\tREMOTE_RDMA_WRITE_WITH_IMM\n");
+}
+
+static void print_comp_action_caps(struct ibv_context *ctx)
+{
+	struct ibv_comp_action_caps caps = {};
+
+	if (ibv_query_comp_action_caps(ctx, &caps))
+		return;
+
+	printf("\tcomp_action_caps:\n");
+	printf("\t\tcap_flags:\n");
+	if (caps.cap_flags & IBV_COMP_ACTION_CAP_WR_TRIGGER)
+		printf("\t\t\t\t\tWR_TRIGGER\n");
+	if (caps.cap_flags & IBV_COMP_ACTION_CAP_WR_TRIGGER_WITH_DATA)
+		printf("\t\t\t\t\tWR_TRIGGER_WITH_DATA\n");
+	printf("\t\tmax_trigger_ids:\t\t%u\n", caps.max_trigger_ids);
+	printf("\t\tmax_cntr_actions:\t\t%u\n", caps.max_cntr_actions);
+	printf("\t\tcntr_max_value:\t\t\t0x%" PRIx64 "\n", caps.cntr_max_value);
+	print_comp_action_ops("cntr_supported_qp_attach_ops",
+			      caps.cntr_supported_qp_attach_ops);
+	print_comp_action_ops("cntr_supported_wr_trigger_ops",
+			      caps.cntr_supported_wr_trigger_ops);
+	printf("\t\tmax_mem_actions:\t\t%u\n", caps.max_mem_actions);
+	print_comp_action_ops("mem_supported_wr_trigger_ops",
+			      caps.mem_supported_wr_trigger_ops);
+}
+
 static int print_hca_cap(struct ibv_device *ib_dev, uint8_t ib_port)
 {
 	struct ibv_context *ctx;
@@ -614,6 +660,7 @@ static int print_hca_cap(struct ibv_device *ib_dev, uint8_t ib_port)
 			printf("\tmax_comp_cntr:\t\t\t%d\n", cc_caps.max_counters);
 			print_comp_cntr_attach_ops(cc_caps.supported_qp_attach_ops);
 		}
+		print_comp_action_caps(ctx);
 		printf("\tlocal_ca_ack_delay:\t\t%d\n", device_attr.orig_attr.local_ca_ack_delay);
 
 		print_odp_caps(&device_attr);

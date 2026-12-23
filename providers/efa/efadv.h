@@ -50,6 +50,7 @@ struct efadv_ah_attr {
 
 enum {
 	EFADV_SQ_DEPTH_ATTR_INLINE_WRITE = 1 << 0,
+	EFADV_SQ_DEPTH_ATTR_COMP_ACTION = 1 << 1,
 };
 
 struct efadv_sq_depth_attr {
@@ -70,6 +71,19 @@ struct efadv_rq_depth_attr {
 
 int efadv_get_max_rq_depth(struct ibv_context *ibvctx, struct efadv_rq_depth_attr *attr,
 			   uint32_t inlen);
+
+enum {
+	EFADV_INLINE_DATA_ATTR_COMP_ACTION = 1 << 0,
+};
+
+struct efadv_inline_data_attr {
+	uint64_t comp_mask;
+	uint32_t flags;
+	uint8_t reserved[4];
+};
+
+int efadv_get_max_inline_data(struct ibv_context *ibvctx,
+			      struct efadv_inline_data_attr *attr, uint32_t inlen);
 
 int efadv_query_ah(struct ibv_ah *ibvah, struct efadv_ah_attr *attr,
 		   uint32_t inlen);
@@ -110,6 +124,10 @@ enum {
 	EFADV_WQ_CAPS_64_BIT_REQ_ID = 1 << 0,
 };
 
+enum {
+	EFADV_WQE_BLOCK_COMP_ACTION_WITH_DATA = 1 << 0,
+};
+
 struct efadv_wq_attr {
 	uint64_t comp_mask;
 	uint8_t *buffer;
@@ -118,6 +136,8 @@ struct efadv_wq_attr {
 	uint32_t *doorbell;
 	uint32_t max_batch;
 	uint16_t caps;
+	uint16_t wqe_blocks;
+	uint16_t comp_action_with_data_block_offset;
 	uint8_t reserved[2];
 };
 

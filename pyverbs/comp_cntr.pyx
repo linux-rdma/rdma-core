@@ -5,6 +5,7 @@
 
 from libc.stdint cimport uint64_t
 from pyverbs.base import PyverbsRDMAErrno, PyverbsRDMAError
+from pyverbs.comp_action cimport CompAction
 from pyverbs.device cimport Context
 cimport pyverbs.libibverbs as v
 
@@ -30,7 +31,7 @@ cdef class CompCntrInitAttr(PyverbsObject):
         return self.attr.flags
 
 
-cdef class CompCntr(PyverbsCM):
+cdef class CompCntr(CompAction):
     """Completion Counter object for tracking aggregate completions."""
     def __init__(self, Context ctx not None, CompCntrInitAttr attr not None):
         """Create a completion counter.
@@ -42,6 +43,7 @@ cdef class CompCntr(PyverbsCM):
         self.comp_cntr = v.ibv_create_comp_cntr(ctx.context, &attr.attr)
         if self.comp_cntr == NULL:
             raise PyverbsRDMAErrno('Failed to create comp_cntr')
+        self.action = &self.comp_cntr.comp_action
         self.ctx = ctx
         ctx.add_ref(self)
 
@@ -55,6 +57,8 @@ cdef class CompCntr(PyverbsCM):
             if rc:
                 raise PyverbsRDMAError('Failed to destroy comp_cntr', rc)
             self.comp_cntr = NULL
+            self.action = NULL
+            self.pd = None
 
     def set(self, value):
         """Set the completion count to the given value."""
