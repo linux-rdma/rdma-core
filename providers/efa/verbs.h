@@ -38,13 +38,13 @@ void efa_cq_event(struct ibv_cq *ibvcq);
 
 struct ibv_comp_cntr *efa_create_comp_cntr(struct ibv_context *ibvctx,
 					   struct ibv_comp_cntr_init_attr *attr);
-int efa_destroy_comp_cntr(struct ibv_comp_cntr *ibvcc);
 int efa_set_comp_cntr(struct ibv_comp_cntr *ibvcc, uint64_t value);
 int efa_set_err_comp_cntr(struct ibv_comp_cntr *ibvcc, uint64_t value);
 int efa_inc_comp_cntr(struct ibv_comp_cntr *ibvcc, uint64_t amount);
 int efa_inc_err_comp_cntr(struct ibv_comp_cntr *ibvcc, uint64_t amount);
 int efa_read_comp_cntr(struct ibv_comp_cntr *ibvcc, uint64_t *value);
 int efa_read_err_comp_cntr(struct ibv_comp_cntr *ibvcc, uint64_t *value);
+int efa_destroy_comp_action(struct ibv_comp_action *comp_action);
 
 struct ibv_qp *efa_create_qp(struct ibv_pd *ibvpd,
 			     struct ibv_qp_init_attr *attr);
@@ -52,8 +52,6 @@ struct ibv_qp *efa_create_qp_ex(struct ibv_context *ibvctx,
 				struct ibv_qp_init_attr_ex *attr_ex);
 int efa_modify_qp(struct ibv_qp *ibvqp, struct ibv_qp_attr *attr,
 		  int ibv_qp_attr_mask);
-int efa_qp_attach_comp_cntr(struct ibv_qp *qp, struct ibv_comp_cntr *comp_cntr,
-			    struct ibv_qp_attach_comp_cntr_attr *attr);
 int efa_query_qp(struct ibv_qp *ibvqp, struct ibv_qp_attr *attr, int attr_mask,
 		 struct ibv_qp_init_attr *init_attr);
 int efa_query_qp_data_in_order(struct ibv_qp *ibvqp, enum ibv_wr_opcode op,

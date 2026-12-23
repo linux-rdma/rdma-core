@@ -29,9 +29,9 @@ int ibv_qp_attach_comp_cntr(struct ibv_qp *qp,
 the queue pair *qp*. The *attr* argument specifies which operation types
 should update the counter.
 
-The QP must be in **IBV_QPS_RESET** or **IBV_QPS_INIT** state when attaching
-a completion counter. Attempting to attach a counter to a QP in any other
-state will fail with EINVAL.
+Some devices allow attaching a counter only while the QP is in particular
+states. Attaching a counter to a QP in a state the device doesn't allow
+fails with EINVAL.
 
 The completion counter starts collecting values for the specified QP once
 attached. Attaching the same completion counter to multiple QPs will

@@ -88,6 +88,7 @@ into *value*.
 struct ibv_comp_cntr {
 	struct ibv_context *context;
 	uint32_t handle;
+	struct ibv_comp_action comp_action;
 };
 ```
 
@@ -97,12 +98,22 @@ struct ibv_comp_cntr {
 *handle*
 :	Kernel object handle for the completion counter.
 
+*comp_action*
+:	The counter as a completion action of type
+	**IBV_COMP_ACTION_TYPE_CNTR**, to be used with the completion action
+	verbs, see **ibv_create_comp_action**(3). Valid only if the counter
+	was created with **IBV_COMP_CNTR_INIT_ATTR_COMP_ACTION**.
+
 ## ibv_comp_cntr_init_attr
 
 ```c
 enum ibv_comp_cntr_type {
 	IBV_COMP_CNTR_TYPE_WRS,
 	IBV_COMP_CNTR_TYPE_BYTES,
+};
+
+enum ibv_comp_cntr_init_attr_mask {
+	IBV_COMP_CNTR_INIT_ATTR_COMP_ACTION	= 1 << 0,
 };
 
 struct ibv_comp_cntr_init_attr {
@@ -113,7 +124,9 @@ struct ibv_comp_cntr_init_attr {
 ```
 
 *comp_mask*
-:	Bitmask specifying what fields in the structure are valid.
+:	Bitmask of **ibv_comp_cntr_init_attr_mask** values.
+	**IBV_COMP_CNTR_INIT_ATTR_COMP_ACTION**: the *comp_action* member of the
+	returned counter is valid.
 
 *type*
 :	The counting mode for the completion counter. Not all devices support
@@ -172,6 +185,7 @@ updates may be lost.
 # SEE ALSO
 
 **ibv_query_comp_cntr_caps**(3), **ibv_qp_attach_comp_cntr**(3),
+**ibv_create_comp_action**(3),
 **efadv_create_comp_cntr**(3), **ibv_create_cq**(3), **ibv_create_cq_ex**(3),
 **ibv_create_qp**(3)
 
