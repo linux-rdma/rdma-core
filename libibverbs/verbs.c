@@ -913,6 +913,18 @@ int ibv_read_err_comp_cntr(struct ibv_comp_cntr *comp_cntr, uint64_t *value)
 	return get_ops(comp_cntr->context)->read_err_comp_cntr(comp_cntr, value);
 }
 
+struct ibv_comp_mem_action *
+ibv_create_comp_mem_action(struct ibv_context *context,
+			   struct ibv_comp_mem_action_init_attr *attr)
+{
+	if (attr->comp_mask || attr->flags) {
+		errno = EOPNOTSUPP;
+		return NULL;
+	}
+
+	return get_ops(context)->create_comp_mem_action(context, attr);
+}
+
 int ibv_destroy_comp_action(struct ibv_comp_action *comp_action)
 {
 	return get_ops(comp_action->context)->destroy_comp_action(comp_action);

@@ -160,3 +160,50 @@ int ibv_cmd_comp_action_wr_trigger_enable(struct ibv_comp_action *comp_action,
 	comp_action->trigger_id = trigger_id;
 	return 0;
 }
+
+int ibv_cmd_create_comp_mem_action(struct ibv_context *context,
+				   struct ibv_comp_mem_action *mem_action,
+				   struct ibv_comp_mem_action_init_attr *attr,
+				   struct ibv_command_buffer *link)
+{
+	DECLARE_COMMAND_BUFFER_LINK(cmdb, UVERBS_OBJECT_COMP_ACTION,
+				    UVERBS_METHOD_COMP_MEM_ACTION_CREATE, 4, link);
+	struct ib_uverbs_buffer_desc buf_desc;
+	struct ib_uverbs_attr *handle;
+	int ret;
+
+	switch (attr->modify_type) {
+	case IBV_COMP_MEM_ACTION_SET_INITIATOR_OFF_VAL:
+		fill_attr_const_in(cmdb, UVERBS_ATTR_COMP_MEM_ACTION_CREATE_MODIFY_TYPE,
+				   IB_UVERBS_COMP_MEM_ACTION_MODIFY_SET_INITIATOR_OFF_VAL);
+		break;
+	default:
+		return EOPNOTSUPP;
+	}
+
+	if (attr->buf) {
+		if (!attr->length || attr->offset > attr->buf->size ||
+		    attr->length > attr->buf->size - attr->offset)
+			return EINVAL;
+
+		fill_attr_in_buf_umem_va(cmdb, UVERBS_ATTR_COMP_MEM_ACTION_CREATE_BUF_UMEM,
+					 &buf_desc, attr->buf,
+					 (uint8_t *)attr->buf->addr + attr->offset,
+					 attr->length);
+	}
+
+	fill_attr_in_uint32(cmdb, UVERBS_ATTR_COMP_MEM_ACTION_CREATE_MODIFY_SIZE,
+			    attr->modify_size);
+	handle = fill_attr_out_obj(cmdb, UVERBS_ATTR_COMP_MEM_ACTION_CREATE_HANDLE);
+
+	ret = execute_ioctl(context, cmdb);
+	if (ret)
+		return ret;
+
+	mem_action->comp_action = (struct ibv_comp_action){
+		.context = context,
+		.handle = read_attr_obj(UVERBS_ATTR_COMP_MEM_ACTION_CREATE_HANDLE, handle),
+		.type = IBV_COMP_ACTION_TYPE_MEM,
+	};
+	return 0;
+}

@@ -46,6 +46,7 @@ libibverbs.so.1 libibverbs1 #MINVER#
  ibv_create_ah_from_wc@IBVERBS_1.1 1.1.6
  ibv_create_comp_channel@IBVERBS_1.0 1.1.6
  ibv_create_comp_cntr@IBVERBS_1.18 65
+ ibv_create_comp_mem_action@IBVERBS_1.20 67
  ibv_create_cq@IBVERBS_1.0 1.1.6
  ibv_create_cq@IBVERBS_1.1 1.1.6
  ibv_create_qp@IBVERBS_1.0 1.1.6

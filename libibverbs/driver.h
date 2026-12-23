@@ -395,6 +395,9 @@ struct verbs_context_ops {
 				    struct ibv_ah_attr *attr);
 	struct ibv_comp_cntr *(*create_comp_cntr)(struct ibv_context *context,
 						  struct ibv_comp_cntr_init_attr *attr);
+	struct ibv_comp_mem_action *(*create_comp_mem_action)(
+		struct ibv_context *context,
+		struct ibv_comp_mem_action_init_attr *attr);
 	struct ibv_counters *(*create_counters)(struct ibv_context *context,
 						struct ibv_counters_init_attr *init_attr);
 	struct ibv_cq *(*create_cq)(struct ibv_context *context, int cqe,
@@ -815,6 +818,10 @@ int ibv_cmd_read_comp_cntr(struct ibv_comp_cntr *comp_cntr, uint64_t *value);
 int ibv_cmd_read_err_comp_cntr(struct ibv_comp_cntr *comp_cntr, uint64_t *value);
 int ibv_cmd_set_comp_cntr(struct ibv_comp_cntr *comp_cntr, uint64_t value);
 int ibv_cmd_set_err_comp_cntr(struct ibv_comp_cntr *comp_cntr, uint64_t value);
+int ibv_cmd_create_comp_mem_action(struct ibv_context *context,
+				   struct ibv_comp_mem_action *mem_action,
+				   struct ibv_comp_mem_action_init_attr *attr,
+				   struct ibv_command_buffer *link);
 int ibv_cmd_destroy_comp_action(struct ibv_comp_action *comp_action);
 int ibv_cmd_comp_action_wr_trigger_enable(struct ibv_comp_action *comp_action,
 					  struct ibv_comp_action_wr_trigger_attr *attr);

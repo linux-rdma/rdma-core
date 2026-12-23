@@ -565,6 +565,9 @@ static void print_comp_action_caps(struct ibv_context *ctx)
 			      caps.cntr_supported_qp_attach_ops);
 	print_comp_action_ops("cntr_supported_wr_trigger_ops",
 			      caps.cntr_supported_wr_trigger_ops);
+	printf("\t\tmax_mem_actions:\t\t%u\n", caps.max_mem_actions);
+	print_comp_action_ops("mem_supported_wr_trigger_ops",
+			      caps.mem_supported_wr_trigger_ops);
 }
 
 static int print_hca_cap(struct ibv_device *ib_dev, uint8_t ib_port)

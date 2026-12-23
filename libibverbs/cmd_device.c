@@ -745,10 +745,12 @@ int ibv_cmd_query_comp_action_caps(struct ibv_context *context,
 				   size_t caps_size)
 {
 	DECLARE_COMMAND_BUFFER(cmdb, UVERBS_OBJECT_DEVICE,
-			       UVERBS_METHOD_QUERY_COMP_ACTION_CAPS, 6);
+			       UVERBS_METHOD_QUERY_COMP_ACTION_CAPS, 8);
 	uint32_t cntr_wr_trigger_ops = 0;
+	uint32_t mem_wr_trigger_ops = 0;
 	uint32_t cntr_qp_attach_ops = 0;
 	uint32_t max_cntr_actions = 0;
+	uint32_t max_mem_actions = 0;
 	uint32_t max_trigger_ids = 0;
 	uint64_t cntr_max_value = 0;
 	uint32_t cap_flags = 0;
@@ -770,6 +772,10 @@ int ibv_cmd_query_comp_action_caps(struct ibv_context *context,
 					&max_trigger_ids));
 	attr_optional(fill_attr_out_ptr(cmdb, UVERBS_ATTR_QUERY_COMP_ACTION_CAPS_CNTR_SUPPORTED_WR_TRIGGER_OPS,
 					&cntr_wr_trigger_ops));
+	attr_optional(fill_attr_out_ptr(cmdb, UVERBS_ATTR_QUERY_COMP_ACTION_CAPS_MAX_MEM_ACTIONS,
+					&max_mem_actions));
+	attr_optional(fill_attr_out_ptr(cmdb, UVERBS_ATTR_QUERY_COMP_ACTION_CAPS_MEM_SUPPORTED_WR_TRIGGER_OPS,
+					&mem_wr_trigger_ops));
 
 	ret = execute_ioctl(context, cmdb);
 	if (ret)
@@ -790,6 +796,11 @@ int ibv_cmd_query_comp_action_caps(struct ibv_context *context,
 	if (CAPS_HAS(cntr_supported_wr_trigger_ops))
 		caps->cntr_supported_wr_trigger_ops =
 			comp_action_ops_from_kern(cntr_wr_trigger_ops);
+	if (CAPS_HAS(max_mem_actions))
+		caps->max_mem_actions = max_mem_actions;
+	if (CAPS_HAS(mem_supported_wr_trigger_ops))
+		caps->mem_supported_wr_trigger_ops =
+			comp_action_ops_from_kern(mem_wr_trigger_ops);
 
 #undef CAPS_HAS
 	return 0;
