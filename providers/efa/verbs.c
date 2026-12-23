@@ -1500,7 +1500,7 @@ static struct ibv_comp_cntr *efa_create_comp_cntr_impl(struct ibv_context *ibvct
 {
 	uint32_t supported_efa_flags = EFADV_COMP_CNTR_INIT_WITH_COMP_EXTERNAL_MEM |
 				       EFADV_COMP_CNTR_INIT_WITH_ERR_EXTERNAL_MEM;
-	DECLARE_COMMAND_BUFFER_LINK(cmdb, UVERBS_OBJECT_COMP_CNTR,
+	DECLARE_COMMAND_BUFFER_LINK(cmdb, UVERBS_OBJECT_COMP_ACTION,
 				    UVERBS_METHOD_COMP_CNTR_CREATE, 2, NULL);
 	struct ib_uverbs_buffer_desc comp_desc = {};
 	struct ib_uverbs_buffer_desc err_desc = {};
@@ -1533,7 +1533,7 @@ static struct ibv_comp_cntr *efa_create_comp_cntr_impl(struct ibv_context *ibvct
 		cc->comp_ptr = &cc->comp_val;
 	}
 
-	fill_attr_in_ptr(cmdb, EFA_IB_ATTR_CREATE_COMP_CNTR_COMP_BUFFER, &comp_desc);
+	fill_attr_in_ptr(cmdb, EFA_IB_ATTR_COMP_CNTR_CREATE_COMP_BUFFER, &comp_desc);
 
 	if (efa_attr->flags & EFADV_COMP_CNTR_INIT_WITH_ERR_EXTERNAL_MEM) {
 		efa_fill_buffer_desc_from_mem_loc(&err_desc, &efa_attr->err_cntr_ext_mem,
@@ -1544,7 +1544,7 @@ static struct ibv_comp_cntr *efa_create_comp_cntr_impl(struct ibv_context *ibvct
 		cc->err_ptr = &cc->err_val;
 	}
 
-	fill_attr_in_ptr(cmdb, EFA_IB_ATTR_CREATE_COMP_CNTR_ERR_BUFFER, &err_desc);
+	fill_attr_in_ptr(cmdb, EFA_IB_ATTR_COMP_CNTR_CREATE_ERR_BUFFER, &err_desc);
 
 	err = ibv_cmd_create_comp_cntr(ibvctx, &cc->ibv_comp_cntr, cmdb);
 	if (err) {
