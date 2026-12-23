@@ -1627,6 +1627,43 @@ int efa_read_err_comp_cntr(struct ibv_comp_cntr *ibvcc, uint64_t *value)
 	return 0;
 }
 
+struct ibv_comp_mem_action *efa_create_comp_mem_action(struct ibv_context *ibvctx,
+						       struct ibv_comp_mem_action_init_attr *attr)
+{
+	struct ibv_comp_mem_action *mem_action;
+	int err;
+
+	if (attr->modify_type != IBV_COMP_MEM_ACTION_SET_INITIATOR_OFF_VAL) {
+		verbs_err(verbs_get_ctx(ibvctx), "Unsupported modify type %u\n",
+			  attr->modify_type);
+		errno = EOPNOTSUPP;
+		return NULL;
+	}
+
+	if (!attr->buf || (attr->modify_size != 1 && attr->modify_size != 2 &&
+			   attr->modify_size != 4)) {
+		verbs_err(verbs_get_ctx(ibvctx), "Invalid memory action attributes\n");
+		errno = EINVAL;
+		return NULL;
+	}
+
+	mem_action = calloc(1, sizeof(*mem_action));
+	if (!mem_action) {
+		errno = ENOMEM;
+		return NULL;
+	}
+
+	err = ibv_cmd_create_comp_mem_action(ibvctx, mem_action, attr, NULL);
+	if (err) {
+		verbs_err(verbs_get_ctx(ibvctx), "Failed to create memory action\n");
+		free(mem_action);
+		errno = err;
+		return NULL;
+	}
+
+	return mem_action;
+}
+
 int efa_destroy_comp_action(struct ibv_comp_action *comp_action)
 {
 	int err;
@@ -1635,8 +1672,14 @@ int efa_destroy_comp_action(struct ibv_comp_action *comp_action)
 	if (err)
 		return err;
 
-	if (comp_action->type == IBV_COMP_ACTION_TYPE_CNTR)
+	switch (comp_action->type) {
+	case IBV_COMP_ACTION_TYPE_CNTR:
 		free(container_of(comp_action, struct efa_comp_cntr, ibv_comp_cntr.comp_action));
+		break;
+	case IBV_COMP_ACTION_TYPE_MEM:
+		free(container_of(comp_action, struct ibv_comp_mem_action, comp_action));
+		break;
+	}
 
 	return 0;
 }
