@@ -539,6 +539,10 @@ static void print_comp_action_ops(const char *name, uint32_t ops)
 		printf("\t\t\t\t\tRDMA_WRITE\n");
 	if (ops & IBV_COMP_ACTION_OP_REMOTE_RDMA_WRITE)
 		printf("\t\t\t\t\tREMOTE_RDMA_WRITE\n");
+	if (ops & IBV_COMP_ACTION_OP_REMOTE_RDMA_WRITE_WITHOUT_IMM)
+		printf("\t\t\t\t\tREMOTE_RDMA_WRITE_WITHOUT_IMM\n");
+	if (ops & IBV_COMP_ACTION_OP_REMOTE_RDMA_WRITE_WITH_IMM)
+		printf("\t\t\t\t\tREMOTE_RDMA_WRITE_WITH_IMM\n");
 }
 
 static void print_comp_action_caps(struct ibv_context *ctx)
@@ -549,10 +553,18 @@ static void print_comp_action_caps(struct ibv_context *ctx)
 		return;
 
 	printf("\tcomp_action_caps:\n");
+	printf("\t\tcap_flags:\n");
+	if (caps.cap_flags & IBV_COMP_ACTION_CAP_WR_TRIGGER)
+		printf("\t\t\t\t\tWR_TRIGGER\n");
+	if (caps.cap_flags & IBV_COMP_ACTION_CAP_WR_TRIGGER_WITH_DATA)
+		printf("\t\t\t\t\tWR_TRIGGER_WITH_DATA\n");
+	printf("\t\tmax_trigger_ids:\t\t%u\n", caps.max_trigger_ids);
 	printf("\t\tmax_cntr_actions:\t\t%u\n", caps.max_cntr_actions);
 	printf("\t\tcntr_max_value:\t\t\t0x%" PRIx64 "\n", caps.cntr_max_value);
 	print_comp_action_ops("cntr_supported_qp_attach_ops",
 			      caps.cntr_supported_qp_attach_ops);
+	print_comp_action_ops("cntr_supported_wr_trigger_ops",
+			      caps.cntr_supported_wr_trigger_ops);
 }
 
 static int print_hca_cap(struct ibv_device *ib_dev, uint8_t ib_port)

@@ -720,8 +720,24 @@ static uint32_t comp_action_ops_from_kern(uint32_t kern_ops)
 		ops |= IBV_COMP_ACTION_OP_RDMA_WRITE;
 	if (kern_ops & IB_UVERBS_COMP_ACTION_OP_REMOTE_RDMA_WRITE)
 		ops |= IBV_COMP_ACTION_OP_REMOTE_RDMA_WRITE;
+	if (kern_ops & IB_UVERBS_COMP_ACTION_OP_REMOTE_RDMA_WRITE_WITHOUT_IMM)
+		ops |= IBV_COMP_ACTION_OP_REMOTE_RDMA_WRITE_WITHOUT_IMM;
+	if (kern_ops & IB_UVERBS_COMP_ACTION_OP_REMOTE_RDMA_WRITE_WITH_IMM)
+		ops |= IBV_COMP_ACTION_OP_REMOTE_RDMA_WRITE_WITH_IMM;
 
 	return ops;
+}
+
+static uint32_t comp_action_cap_flags_from_kern(uint32_t kern_flags)
+{
+	uint32_t flags = 0;
+
+	if (kern_flags & IB_UVERBS_COMP_ACTION_CAP_WR_TRIGGER)
+		flags |= IBV_COMP_ACTION_CAP_WR_TRIGGER;
+	if (kern_flags & IB_UVERBS_COMP_ACTION_CAP_WR_TRIGGER_WITH_DATA)
+		flags |= IBV_COMP_ACTION_CAP_WR_TRIGGER_WITH_DATA;
+
+	return flags;
 }
 
 int ibv_cmd_query_comp_action_caps(struct ibv_context *context,
@@ -729,10 +745,13 @@ int ibv_cmd_query_comp_action_caps(struct ibv_context *context,
 				   size_t caps_size)
 {
 	DECLARE_COMMAND_BUFFER(cmdb, UVERBS_OBJECT_DEVICE,
-			       UVERBS_METHOD_QUERY_COMP_ACTION_CAPS, 3);
+			       UVERBS_METHOD_QUERY_COMP_ACTION_CAPS, 6);
+	uint32_t cntr_wr_trigger_ops = 0;
 	uint32_t cntr_qp_attach_ops = 0;
 	uint32_t max_cntr_actions = 0;
+	uint32_t max_trigger_ids = 0;
 	uint64_t cntr_max_value = 0;
+	uint32_t cap_flags = 0;
 	int ret;
 
 	if (caps_size < offsetofend(struct ibv_comp_action_caps,
@@ -745,15 +764,33 @@ int ibv_cmd_query_comp_action_caps(struct ibv_context *context,
 			  &cntr_max_value);
 	fill_attr_out_ptr(cmdb, UVERBS_ATTR_QUERY_COMP_ACTION_CAPS_CNTR_SUPPORTED_QP_ATTACH_OPS,
 			  &cntr_qp_attach_ops);
+	attr_optional(fill_attr_out_ptr(cmdb, UVERBS_ATTR_QUERY_COMP_ACTION_CAPS_CAP_FLAGS,
+					&cap_flags));
+	attr_optional(fill_attr_out_ptr(cmdb, UVERBS_ATTR_QUERY_COMP_ACTION_CAPS_MAX_TRIGGER_IDS,
+					&max_trigger_ids));
+	attr_optional(fill_attr_out_ptr(cmdb, UVERBS_ATTR_QUERY_COMP_ACTION_CAPS_CNTR_SUPPORTED_WR_TRIGGER_OPS,
+					&cntr_wr_trigger_ops));
 
 	ret = execute_ioctl(context, cmdb);
 	if (ret)
 		return ret;
+
+#define CAPS_HAS(_field) \
+	(caps_size >= offsetofend(struct ibv_comp_action_caps, _field))
 
 	caps->comp_mask = 0;
 	caps->max_cntr_actions = max_cntr_actions;
 	caps->cntr_max_value = cntr_max_value;
 	caps->cntr_supported_qp_attach_ops =
 		comp_action_ops_from_kern(cntr_qp_attach_ops);
+	if (CAPS_HAS(cap_flags))
+		caps->cap_flags = comp_action_cap_flags_from_kern(cap_flags);
+	if (CAPS_HAS(max_trigger_ids))
+		caps->max_trigger_ids = max_trigger_ids;
+	if (CAPS_HAS(cntr_supported_wr_trigger_ops))
+		caps->cntr_supported_wr_trigger_ops =
+			comp_action_ops_from_kern(cntr_wr_trigger_ops);
+
+#undef CAPS_HAS
 	return 0;
 }

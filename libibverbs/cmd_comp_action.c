@@ -127,8 +127,36 @@ int ibv_cmd_qp_attach_comp_action(struct ibv_qp *qp, struct ibv_comp_action *com
 		op_mask |= IB_UVERBS_COMP_ACTION_OP_RDMA_WRITE;
 	if (attr->op_mask & IBV_COMP_ACTION_OP_REMOTE_RDMA_WRITE)
 		op_mask |= IB_UVERBS_COMP_ACTION_OP_REMOTE_RDMA_WRITE;
+	if (attr->op_mask & IBV_COMP_ACTION_OP_REMOTE_RDMA_WRITE_WITHOUT_IMM)
+		op_mask |= IB_UVERBS_COMP_ACTION_OP_REMOTE_RDMA_WRITE_WITHOUT_IMM;
+	if (attr->op_mask & IBV_COMP_ACTION_OP_REMOTE_RDMA_WRITE_WITH_IMM)
+		op_mask |= IB_UVERBS_COMP_ACTION_OP_REMOTE_RDMA_WRITE_WITH_IMM;
 
 	fill_attr_in_uint32(cmdb, UVERBS_ATTR_QP_ATTACH_COMP_ACTION_OP_MASK, op_mask);
 
 	return execute_ioctl(qp->context, cmdb);
+}
+
+int ibv_cmd_comp_action_wr_trigger_enable(struct ibv_comp_action *comp_action,
+					  struct ibv_comp_action_wr_trigger_attr *attr)
+{
+	DECLARE_COMMAND_BUFFER(cmdb, UVERBS_OBJECT_COMP_ACTION,
+			       UVERBS_METHOD_COMP_ACTION_WR_TRIGGER_ENABLE, 3);
+	uint32_t trigger_id;
+	int ret;
+
+	fill_attr_in_obj(cmdb, UVERBS_ATTR_COMP_ACTION_WR_TRIGGER_ENABLE_HANDLE,
+			 comp_action->handle);
+	fill_attr_in_obj(cmdb, UVERBS_ATTR_COMP_ACTION_WR_TRIGGER_ENABLE_PD_HANDLE,
+			 attr->pd->handle);
+	fill_attr_out_ptr(cmdb, UVERBS_ATTR_COMP_ACTION_WR_TRIGGER_ENABLE_RESP_TRIGGER_ID,
+			  &trigger_id);
+
+	ret = execute_ioctl(comp_action->context, cmdb);
+	if (ret)
+		return ret;
+
+	comp_action->trigger_pd = attr->pd;
+	comp_action->trigger_id = trigger_id;
+	return 0;
 }
