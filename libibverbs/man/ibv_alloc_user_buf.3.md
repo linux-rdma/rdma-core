@@ -28,9 +28,9 @@ void ibv_free_user_buf(struct ibv_buf *buf);
 
 **ibv_alloc_user_buf()** associates an **ibv_buf** with memory the application
 already owns, either a plain virtual address range or a DMA-buf. Unlike
-**ibv_alloc_buf()**, no memory is allocated; *addr* must already be a valid
-virtual address for that memory, and must remain valid for as long as the
-returned handle is in use.
+**ibv_alloc_buf()**, no memory is allocated. For plain virtual memory, *addr*
+must already be a valid virtual address for that memory, and must remain valid
+for as long as the returned handle is in use.
 
 **ibv_free_user_buf()** releases a handle returned by
 **ibv_alloc_user_buf()**. It does not free or otherwise affect the
@@ -50,7 +50,10 @@ descriptors.
 :	Protection domain the buffer is associated with.
 
 *addr*
-:	Application-owned virtual address of the buffer.
+:	Application-owned virtual address of the buffer. For a buffer backed by
+	a DMA-buf, *addr* stands for DMA-buf offset 0 and may be NULL if the
+	DMA-buf is not mapped. Positions within such a buffer are given relative
+	to *addr*, and the resulting offset is passed to the DMA-buf exporter.
 
 *size*
 :	Size of the buffer in bytes.
