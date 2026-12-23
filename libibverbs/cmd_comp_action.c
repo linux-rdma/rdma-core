@@ -23,18 +23,23 @@ int ibv_cmd_create_comp_cntr(struct ibv_context *context,
 		return errno;
 
 	comp_cntr->handle = read_attr_obj(UVERBS_ATTR_COMP_CNTR_CREATE_HANDLE, handle);
+	comp_cntr->comp_action = (struct ibv_comp_action){
+		.context = context,
+		.handle = comp_cntr->handle,
+		.type = IBV_COMP_ACTION_TYPE_CNTR,
+	};
 	return 0;
 }
 
-int ibv_cmd_destroy_comp_cntr(struct ibv_comp_cntr *comp_cntr)
+int ibv_cmd_destroy_comp_action(struct ibv_comp_action *comp_action)
 {
 	DECLARE_COMMAND_BUFFER(cmdb, UVERBS_OBJECT_COMP_ACTION,
 			       UVERBS_METHOD_COMP_ACTION_DESTROY, 1);
 	int ret;
 
-	fill_attr_in_obj(cmdb, UVERBS_ATTR_COMP_ACTION_DESTROY_HANDLE, comp_cntr->handle);
+	fill_attr_in_obj(cmdb, UVERBS_ATTR_COMP_ACTION_DESTROY_HANDLE, comp_action->handle);
 
-	ret = execute_ioctl(comp_cntr->context, cmdb);
+	ret = execute_ioctl(comp_action->context, cmdb);
 	if (verbs_is_destroy_err(&ret))
 		return ret;
 
@@ -100,26 +105,27 @@ int ibv_cmd_read_err_comp_cntr(struct ibv_comp_cntr *comp_cntr, uint64_t *value)
 	return ibv_icmd_read_comp_cntr(comp_cntr, IB_UVERBS_COMP_CNTR_ENTRY_ERR, value);
 }
 
-int ibv_cmd_qp_attach_comp_cntr(struct ibv_qp *qp, struct ibv_comp_cntr *comp_cntr,
-				struct ibv_qp_attach_comp_cntr_attr *attr)
+int ibv_cmd_qp_attach_comp_action(struct ibv_qp *qp, struct ibv_comp_action *comp_action,
+				  struct ibv_qp_attach_comp_action_attr *attr)
 {
 	DECLARE_COMMAND_BUFFER(cmdb, UVERBS_OBJECT_QP, UVERBS_METHOD_QP_ATTACH_COMP_ACTION, 3);
 	uint32_t op_mask = 0;
 
 	fill_attr_in_obj(cmdb, UVERBS_ATTR_QP_ATTACH_COMP_ACTION_HANDLE, qp->handle);
-	fill_attr_in_obj(cmdb, UVERBS_ATTR_QP_ATTACH_COMP_ACTION_ACTION_HANDLE, comp_cntr->handle);
+	fill_attr_in_obj(cmdb, UVERBS_ATTR_QP_ATTACH_COMP_ACTION_ACTION_HANDLE,
+			 comp_action->handle);
 
-	if (attr->op_mask & IBV_QP_ATTACH_COMP_CNTR_OP_SEND)
+	if (attr->op_mask & IBV_COMP_ACTION_OP_SEND)
 		op_mask |= IB_UVERBS_COMP_ACTION_OP_SEND;
-	if (attr->op_mask & IBV_QP_ATTACH_COMP_CNTR_OP_RECV)
+	if (attr->op_mask & IBV_COMP_ACTION_OP_RECV)
 		op_mask |= IB_UVERBS_COMP_ACTION_OP_RECV;
-	if (attr->op_mask & IBV_QP_ATTACH_COMP_CNTR_OP_RDMA_READ)
+	if (attr->op_mask & IBV_COMP_ACTION_OP_RDMA_READ)
 		op_mask |= IB_UVERBS_COMP_ACTION_OP_RDMA_READ;
-	if (attr->op_mask & IBV_QP_ATTACH_COMP_CNTR_OP_REMOTE_RDMA_READ)
+	if (attr->op_mask & IBV_COMP_ACTION_OP_REMOTE_RDMA_READ)
 		op_mask |= IB_UVERBS_COMP_ACTION_OP_REMOTE_RDMA_READ;
-	if (attr->op_mask & IBV_QP_ATTACH_COMP_CNTR_OP_RDMA_WRITE)
+	if (attr->op_mask & IBV_COMP_ACTION_OP_RDMA_WRITE)
 		op_mask |= IB_UVERBS_COMP_ACTION_OP_RDMA_WRITE;
-	if (attr->op_mask & IBV_QP_ATTACH_COMP_CNTR_OP_REMOTE_RDMA_WRITE)
+	if (attr->op_mask & IBV_COMP_ACTION_OP_REMOTE_RDMA_WRITE)
 		op_mask |= IB_UVERBS_COMP_ACTION_OP_REMOTE_RDMA_WRITE;
 
 	fill_attr_in_uint32(cmdb, UVERBS_ATTR_QP_ATTACH_COMP_ACTION_OP_MASK, op_mask);

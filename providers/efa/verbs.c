@@ -1507,8 +1507,8 @@ static struct ibv_comp_cntr *efa_create_comp_cntr_impl(struct ibv_context *ibvct
 	struct efa_comp_cntr *cc;
 	int err;
 
-	if (attr->comp_mask || attr->flags ||
-	    attr->type != IBV_COMP_CNTR_TYPE_WRS ||
+	if (!check_comp_mask(attr->comp_mask, IBV_COMP_CNTR_INIT_ATTR_COMP_ACTION) ||
+	    attr->flags || attr->type != IBV_COMP_CNTR_TYPE_WRS ||
 	    efa_attr->comp_mask ||
 	    !check_comp_mask(efa_attr->flags, supported_efa_flags) ||
 	    !efa_comp_cntr_mem_type_supported(efa_attr->comp_cntr_ext_mem.type) ||
@@ -1585,19 +1585,6 @@ struct ibv_comp_cntr *efadv_create_comp_cntr(struct ibv_context *ibvctx,
 	return efa_create_comp_cntr_impl(ibvctx, attr, efa_attr);
 }
 
-int efa_destroy_comp_cntr(struct ibv_comp_cntr *ibvcc)
-{
-	struct efa_comp_cntr *cc = to_efa_comp_cntr(ibvcc);
-	int err;
-
-	err = ibv_cmd_destroy_comp_cntr(ibvcc);
-	if (err)
-		return err;
-
-	free(cc);
-	return 0;
-}
-
 int efa_set_comp_cntr(struct ibv_comp_cntr *ibvcc, uint64_t value)
 {
 	return ibv_cmd_set_comp_cntr(ibvcc, value);
@@ -1637,6 +1624,20 @@ int efa_read_err_comp_cntr(struct ibv_comp_cntr *ibvcc, uint64_t *value)
 		return EOPNOTSUPP;
 
 	*value = *cc->err_ptr;
+	return 0;
+}
+
+int efa_destroy_comp_action(struct ibv_comp_action *comp_action)
+{
+	int err;
+
+	err = ibv_cmd_destroy_comp_action(comp_action);
+	if (err)
+		return err;
+
+	if (comp_action->type == IBV_COMP_ACTION_TYPE_CNTR)
+		free(container_of(comp_action, struct efa_comp_cntr, ibv_comp_cntr.comp_action));
+
 	return 0;
 }
 
@@ -2391,12 +2392,6 @@ int efa_modify_qp(struct ibv_qp *ibvqp, struct ibv_qp_attr *attr,
 	}
 
 	return 0;
-}
-
-int efa_qp_attach_comp_cntr(struct ibv_qp *qp, struct ibv_comp_cntr *comp_cntr,
-			    struct ibv_qp_attach_comp_cntr_attr *attr)
-{
-	return ibv_cmd_qp_attach_comp_cntr(qp, comp_cntr, attr);
 }
 
 int efa_query_qp(struct ibv_qp *ibvqp, struct ibv_qp_attr *attr,

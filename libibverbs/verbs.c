@@ -825,22 +825,62 @@ LATEST_SYMVER_FUNC(ibv_ack_cq_events, 1_1, "IBVERBS_1.1",
 	pthread_mutex_unlock(&cq->mutex);
 }
 
+int _ibv_query_comp_action_caps(struct ibv_context *context,
+				struct ibv_comp_action_caps *caps,
+				size_t caps_size)
+{
+	memset(caps, 0, caps_size);
+	return get_ops(context)->query_comp_action_caps(context, caps, caps_size);
+}
+
 int _ibv_query_comp_cntr_caps(struct ibv_context *context,
 			      struct ibv_comp_cntr_caps *caps, size_t caps_size)
 {
+	struct ibv_comp_action_caps action_caps;
+	uint32_t ops;
+	int ret;
+
 	memset(caps, 0, caps_size);
-	return get_ops(context)->query_comp_cntr_caps(context, caps, caps_size);
+	if (caps_size < sizeof(*caps))
+		return EINVAL;
+
+	ret = _ibv_query_comp_action_caps(context, &action_caps, sizeof(action_caps));
+	if (ret)
+		return ret;
+
+	ops = action_caps.cntr_supported_qp_attach_ops;
+	caps->max_value = action_caps.cntr_max_value;
+	caps->max_counters = action_caps.max_cntr_actions;
+	if (ops & IBV_COMP_ACTION_OP_SEND)
+		caps->supported_qp_attach_ops |= IBV_QP_ATTACH_COMP_CNTR_OP_SEND;
+	if (ops & IBV_COMP_ACTION_OP_RECV)
+		caps->supported_qp_attach_ops |= IBV_QP_ATTACH_COMP_CNTR_OP_RECV;
+	if (ops & IBV_COMP_ACTION_OP_RDMA_READ)
+		caps->supported_qp_attach_ops |= IBV_QP_ATTACH_COMP_CNTR_OP_RDMA_READ;
+	if (ops & IBV_COMP_ACTION_OP_REMOTE_RDMA_READ)
+		caps->supported_qp_attach_ops |= IBV_QP_ATTACH_COMP_CNTR_OP_REMOTE_RDMA_READ;
+	if (ops & IBV_COMP_ACTION_OP_RDMA_WRITE)
+		caps->supported_qp_attach_ops |= IBV_QP_ATTACH_COMP_CNTR_OP_RDMA_WRITE;
+	if (ops & IBV_COMP_ACTION_OP_REMOTE_RDMA_WRITE)
+		caps->supported_qp_attach_ops |= IBV_QP_ATTACH_COMP_CNTR_OP_REMOTE_RDMA_WRITE;
+
+	return 0;
 }
 
 struct ibv_comp_cntr *ibv_create_comp_cntr(struct ibv_context *context,
 					   struct ibv_comp_cntr_init_attr *cc_attr)
 {
+	if (!check_comp_mask(cc_attr->comp_mask, IBV_COMP_CNTR_INIT_ATTR_COMP_ACTION)) {
+		errno = EOPNOTSUPP;
+		return NULL;
+	}
+
 	return get_ops(context)->create_comp_cntr(context, cc_attr);
 }
 
 int ibv_destroy_comp_cntr(struct ibv_comp_cntr *comp_cntr)
 {
-	return get_ops(comp_cntr->context)->destroy_comp_cntr(comp_cntr);
+	return ibv_destroy_comp_action(&comp_cntr->comp_action);
 }
 
 int ibv_set_comp_cntr(struct ibv_comp_cntr *comp_cntr, uint64_t value)
@@ -871,6 +911,11 @@ int ibv_read_comp_cntr(struct ibv_comp_cntr *comp_cntr, uint64_t *value)
 int ibv_read_err_comp_cntr(struct ibv_comp_cntr *comp_cntr, uint64_t *value)
 {
 	return get_ops(comp_cntr->context)->read_err_comp_cntr(comp_cntr, value);
+}
+
+int ibv_destroy_comp_action(struct ibv_comp_action *comp_action)
+{
+	return get_ops(comp_action->context)->destroy_comp_action(comp_action);
 }
 
 LATEST_SYMVER_FUNC(ibv_create_srq, 1_1, "IBVERBS_1.1",
@@ -1003,7 +1048,50 @@ LATEST_SYMVER_FUNC(ibv_modify_qp, 1_1, "IBVERBS_1.1",
 int ibv_qp_attach_comp_cntr(struct ibv_qp *qp, struct ibv_comp_cntr *comp_cntr,
 			    struct ibv_qp_attach_comp_cntr_attr *attr)
 {
-	return get_ops(qp->context)->qp_attach_comp_cntr(qp, comp_cntr, attr);
+	struct ibv_qp_attach_comp_action_attr action_attr = {};
+
+	if (attr->comp_mask)
+		return EOPNOTSUPP;
+
+	if (!check_comp_mask(attr->op_mask, IBV_QP_ATTACH_COMP_CNTR_OP_SEND |
+					    IBV_QP_ATTACH_COMP_CNTR_OP_RECV |
+					    IBV_QP_ATTACH_COMP_CNTR_OP_RDMA_READ |
+					    IBV_QP_ATTACH_COMP_CNTR_OP_REMOTE_RDMA_READ |
+					    IBV_QP_ATTACH_COMP_CNTR_OP_RDMA_WRITE |
+					    IBV_QP_ATTACH_COMP_CNTR_OP_REMOTE_RDMA_WRITE))
+		return EOPNOTSUPP;
+
+	if (attr->op_mask & IBV_QP_ATTACH_COMP_CNTR_OP_SEND)
+		action_attr.op_mask |= IBV_COMP_ACTION_OP_SEND;
+	if (attr->op_mask & IBV_QP_ATTACH_COMP_CNTR_OP_RECV)
+		action_attr.op_mask |= IBV_COMP_ACTION_OP_RECV;
+	if (attr->op_mask & IBV_QP_ATTACH_COMP_CNTR_OP_RDMA_READ)
+		action_attr.op_mask |= IBV_COMP_ACTION_OP_RDMA_READ;
+	if (attr->op_mask & IBV_QP_ATTACH_COMP_CNTR_OP_REMOTE_RDMA_READ)
+		action_attr.op_mask |= IBV_COMP_ACTION_OP_REMOTE_RDMA_READ;
+	if (attr->op_mask & IBV_QP_ATTACH_COMP_CNTR_OP_RDMA_WRITE)
+		action_attr.op_mask |= IBV_COMP_ACTION_OP_RDMA_WRITE;
+	if (attr->op_mask & IBV_QP_ATTACH_COMP_CNTR_OP_REMOTE_RDMA_WRITE)
+		action_attr.op_mask |= IBV_COMP_ACTION_OP_REMOTE_RDMA_WRITE;
+
+	return ibv_qp_attach_comp_action(qp, &comp_cntr->comp_action, &action_attr);
+}
+
+int ibv_qp_attach_comp_action(struct ibv_qp *qp, struct ibv_comp_action *comp_action,
+			      struct ibv_qp_attach_comp_action_attr *attr)
+{
+	if (attr->comp_mask)
+		return EOPNOTSUPP;
+
+	if (!check_comp_mask(attr->op_mask, IBV_COMP_ACTION_OP_SEND |
+					    IBV_COMP_ACTION_OP_RECV |
+					    IBV_COMP_ACTION_OP_RDMA_READ |
+					    IBV_COMP_ACTION_OP_REMOTE_RDMA_READ |
+					    IBV_COMP_ACTION_OP_RDMA_WRITE |
+					    IBV_COMP_ACTION_OP_REMOTE_RDMA_WRITE))
+		return EOPNOTSUPP;
+
+	return get_ops(qp->context)->qp_attach_comp_action(qp, comp_action, attr);
 }
 
 LATEST_SYMVER_FUNC(ibv_destroy_qp, 1_1, "IBVERBS_1.1",
