@@ -24,7 +24,7 @@ from pyverbs.addr cimport GID
 from pyverbs.mr import DMMR, DMAHandle
 from pyverbs.pd cimport PD
 from pyverbs.qp cimport QP
-from libc.stdlib cimport free, malloc
+from libc.stdlib cimport calloc, free, malloc
 from libc.string cimport memset
 from libc.stdint cimport uint64_t
 from libc.stdint cimport uint16_t
@@ -308,21 +308,24 @@ cdef class Context(PyverbsCM):
         cdef v.ibv_gid_entry *entries
         cdef v.ibv_gid_entry entry
 
-        entries = <v.ibv_gid_entry *>malloc(max_entries *
-                                            sizeof(v.ibv_gid_entry))
-        rc = v.ibv_query_gid_table(self.context, entries, max_entries, flags)
-        if rc < 0:
-            raise PyverbsRDMAError('Failed to query gid tables of the device',
-                                   rc)
-        gid_entries = []
-        for i in range(rc):
-            entry = entries[i]
-            gid_entries.append(GIDEntry(entry.gid._global.subnet_prefix,
-                               entry.gid._global.interface_id, entry.gid_index,
-                               entry.port_num, entry.gid_type,
-                               entry.ndev_ifindex))
-        free(entries)
-        return gid_entries
+        entries = <v.ibv_gid_entry *>calloc(max_entries, sizeof(v.ibv_gid_entry))
+        if entries == NULL and max_entries:
+            raise MemoryError('Failed to allocate GID table')
+        try:
+            rc = v.ibv_query_gid_table(self.context, entries, max_entries, flags)
+            if rc < 0:
+                raise PyverbsRDMAError('Failed to query gid tables of the device',
+                                       rc)
+            gid_entries = []
+            for i in range(rc):
+                entry = entries[i]
+                gid_entries.append(GIDEntry(entry.gid._global.subnet_prefix,
+                                   entry.gid._global.interface_id, entry.gid_index,
+                                   entry.port_num, entry.gid_type,
+                                   entry.ndev_ifindex))
+            return gid_entries
+        finally:
+            free(entries)
 
     def query_gid_ex(self, uint32_t port_num, uint32_t gid_index,
                      uint32_t flags=0):
