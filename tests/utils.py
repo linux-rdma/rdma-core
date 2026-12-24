@@ -683,7 +683,7 @@ def _poll_cq(cq, count=1, data=None):
             if wc.status != ibv_wc_status.IBV_WC_SUCCESS:
                 wcs.append(wc)
                 return wcs
-            if data:
+            if data is not None:
                 if wc.wc_flags & ibv_wc_flags.IBV_WC_WITH_IMM == 0:
                     raise PyverbsRDMAError('Completion without immediate')
                 assert socket.ntohl(wc.imm_data) == data
@@ -716,6 +716,16 @@ def poll_cq(cq, count=1, data=None):
     return wcs
 
 
+def _check_cq_ex_imm(cqex, data, index):
+    # traffic_poll_at_once passes an empty list for plain SENDs.
+    if data is None or (isinstance(data, list) and not data):
+        return
+    if not (cqex.read_wc_flags() & ibv_wc_flags.IBV_WC_WITH_IMM):
+        raise PyverbsRDMAError('Completion without immediate')
+    expected = data[index] if isinstance(data, list) else data
+    assert expected == socket.ntohl(cqex.read_imm_data())
+
+
 def poll_cq_ex(cqex, count=1, data=None, sgid=None):
     """
     Poll <count> completions from the extended CQ.
@@ -743,9 +753,7 @@ def poll_cq_ex(cqex, count=1, data=None, sgid=None):
         if cqex.status != ibv_wc_status.IBV_WC_SUCCESS:
             raise PyverbsRDMAErrno('Completion status is {s}'.
                                    format(s=cqex.status))
-        if data:
-            imm_data = data if not isinstance(data, list) else data[iters - count - 1]
-            assert imm_data == socket.ntohl(cqex.read_imm_data())
+        _check_cq_ex_imm(cqex, data, iters - count - 1)
 
         if isinstance(cqex, EfaCQ):
             if sgid is not None and cqex.read_opcode() == ibv_wc_opcode.IBV_WC_RECV:
@@ -762,9 +770,7 @@ def poll_cq_ex(cqex, count=1, data=None, sgid=None):
                                        format(s=cqex.status))
             count -= 1
             wr_id_order.append(cqex.wr_id)
-            if data:
-                imm_data = data if not isinstance(data, list) else data[iters - count - 1]
-                assert imm_data == socket.ntohl(cqex.read_imm_data())
+            _check_cq_ex_imm(cqex, data, iters - count - 1)
 
             if isinstance(cqex, EfaCQ):
                 if sgid is not None and cqex.read_opcode() == ibv_wc_opcode.IBV_WC_RECV:
