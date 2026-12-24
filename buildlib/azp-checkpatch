@@ -33,6 +33,9 @@ with tempfile.TemporaryDirectory() as dfn:
     urllib.request.urlretrieve(
         "https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/plain/scripts/spelling.txt",
         os.path.join(dfn, "spelling.txt"))
+    urllib.request.urlretrieve(
+        "https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/plain/scripts/type_macros.checkpatch",
+        os.path.join(dfn, "type_macros.checkpatch"))
     os.symlink(
         os.path.join(os.getcwd(), "buildlib/const_structs.checkpatch"),
         os.path.join(dfn, "const_structs.checkpatch"))
