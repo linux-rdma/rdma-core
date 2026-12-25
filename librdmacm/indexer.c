@@ -122,10 +122,14 @@ void idx_replace(struct indexer *idx, int index, void *item)
 
 static int idm_grow(struct index_map *idm, int index)
 {
-	idm->array[idx_array_index(index)] = calloc(IDX_ENTRY_SIZE, sizeof(void *));
-	if (!idm->array[idx_array_index(index)])
+	struct idm_entry *entry;
+
+	entry = calloc(IDX_ENTRY_SIZE, sizeof(*entry));
+	if (!entry)
 		goto nomem;
 
+	atomic_store_explicit(&idm->array[idx_array_index(index)], entry,
+			      memory_order_release);
 	return index;
 
 nomem:
@@ -135,30 +139,38 @@ nomem:
 
 int idm_set(struct index_map *idm, int index, void *item)
 {
-	void **entry;
+	struct idm_entry *entry;
 
 	if (index > IDX_MAX_INDEX) {
 		errno = ENOMEM;
 		return -1;
 	}
 
-	if (!idm->array[idx_array_index(index)]) {
+	entry = atomic_load_explicit(&idm->array[idx_array_index(index)],
+				     memory_order_relaxed);
+	if (!entry) {
 		if (idm_grow(idm, index) < 0)
 			return -1;
+		entry = atomic_load_explicit(
+			&idm->array[idx_array_index(index)],
+			memory_order_relaxed);
 	}
 
-	entry = idm->array[idx_array_index(index)];
-	entry[idx_entry_index(index)] = item;
+	atomic_store_explicit(&entry[idx_entry_index(index)].item, item,
+			      memory_order_release);
 	return index;
 }
 
 void *idm_clear(struct index_map *idm, int index)
 {
-	void **entry;
+	struct idm_entry *entry;
 	void *item;
 
-	entry = idm->array[idx_array_index(index)];
-	item = entry[idx_entry_index(index)];
-	entry[idx_entry_index(index)] = NULL;
+	entry = atomic_load_explicit(&idm->array[idx_array_index(index)],
+				     memory_order_relaxed);
+	item = atomic_load_explicit(&entry[idx_entry_index(index)].item,
+				    memory_order_relaxed);
+	atomic_store_explicit(&entry[idx_entry_index(index)].item, NULL,
+			      memory_order_release);
 	return item;
 }
