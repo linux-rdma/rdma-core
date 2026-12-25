@@ -3565,7 +3565,7 @@ rs_poll_to_select(int nfds, struct pollfd *fds, fd_set *readfds,
 	return cnt;
 }
 
-static int rs_convert_timeout(struct timeval *timeout)
+static int rs_convert_timeout(const struct timeval *timeout)
 {
 	if (!timeout)
 		return -1;
@@ -3835,7 +3835,7 @@ int rsetsockopt(int socket, int level, int optname,
 			ret = 0;
 			break;
 		case SO_RCVTIMEO: {
-			const struct timeval *tv = (struct timeval *) optval;
+			const struct timeval *tv = (const struct timeval *) optval;
 			if (optlen < sizeof(struct timeval)) {
 				ret = ERR(EINVAL);
 				break;
@@ -3850,7 +3850,7 @@ int rsetsockopt(int socket, int level, int optname,
 			break;
 		}
 		case SO_SNDTIMEO: {
-			const struct timeval *tv = (struct timeval *) optval;
+			const struct timeval *tv = (const struct timeval *) optval;
 			if (optlen < sizeof(struct timeval)) {
 				ret = ERR(EINVAL);
 				break;
