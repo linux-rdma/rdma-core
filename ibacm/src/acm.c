@@ -133,9 +133,7 @@ struct acmc_ep {
 	struct acmc_port      *port;
 	struct acm_endpoint   endpoint;
 	void                  *prov_ep_context;
-	/* Although the below two entries are used for dynamic allocations,
-	 * they are accessed by a single thread, so no locking is required.
-	 */
+	pthread_rwlock_t      rwlock;
 	int                   nmbr_ep_addrs;
 	struct acmc_addr      *addr_info;
 	struct list_node      entry;
@@ -2080,6 +2078,7 @@ __acm_ep_insert_addr(struct acmc_ep *ep, const char *name, uint8_t *addr,
 
 	memcpy(tmp, addr, acm_addr_len(addr_type));
 
+	pthread_rwlock_wrlock(&ep->rwlock);
 	for (i = 0; (i < ep->nmbr_ep_addrs) &&
 		     (ep->addr_info[i].addr.type != ACM_ADDRESS_INVALID); i++)
 		;
@@ -2089,6 +2088,7 @@ __acm_ep_insert_addr(struct acmc_ep *ep, const char *name, uint8_t *addr,
 
 		new_info = realloc(ep->addr_info, (i + 1) * sizeof(*ep->addr_info));
 		if (!new_info) {
+			pthread_rwlock_unlock(&ep->rwlock);
 			ret = ENOMEM;
 			goto out;
 		}
@@ -2106,6 +2106,7 @@ __acm_ep_insert_addr(struct acmc_ep *ep, const char *name, uint8_t *addr,
 		ep->addr_info[i].addr.id_string = ep->addr_info[i].string_buf;
 		++ep->nmbr_ep_addrs;
 	}
+	pthread_rwlock_unlock(&ep->rwlock);
 
 	/* Open the provider endpoint only if at least a name or
 	   address is found */
@@ -2118,17 +2119,24 @@ __acm_ep_insert_addr(struct acmc_ep *ep, const char *name, uint8_t *addr,
 			goto out;
 		}
 	}
+	pthread_rwlock_wrlock(&ep->rwlock);
 	ep->addr_info[i].addr.type = addr_type;
 	if (!check_snprintf(ep->addr_info[i].string_buf,
-			    sizeof(ep->addr_info[i].string_buf), "%s", name))
+			    sizeof(ep->addr_info[i].string_buf), "%s", name)) {
+		ep->addr_info[i].addr.type = ACM_ADDRESS_INVALID;
+		pthread_rwlock_unlock(&ep->rwlock);
 		return EINVAL;
+	}
 	memcpy(ep->addr_info[i].addr.info.addr, tmp, ACM_MAX_ADDRESS);
+	pthread_rwlock_unlock(&ep->rwlock);
 	ret = ep->port->prov->add_address(&ep->addr_info[i].addr,
 					  ep->prov_ep_context,
 					  &ep->addr_info[i].prov_addr_context);
 	if (ret) {
 		acm_log(0, "Error: failed to add addr to provider\n");
+		pthread_rwlock_wrlock(&ep->rwlock);
 		ep->addr_info[i].addr.type = ACM_ADDRESS_INVALID;
+		pthread_rwlock_unlock(&ep->rwlock);
 	}
 
 out:
@@ -2299,6 +2307,8 @@ static void acm_ep_down(struct acmc_ep *ep)
 	if (ep->prov_ep_context)
 		ep->port->prov->close_endpoint(ep->prov_ep_context);
 
+	pthread_rwlock_destroy(&ep->rwlock);
+	free(ep->addr_info);
 	free(ep);
 }
 
@@ -2317,6 +2327,7 @@ acm_alloc_ep(struct acmc_port *port, uint16_t pkey)
 	ep->endpoint.pkey = pkey;
 	ep->addr_info = NULL;
 	ep->nmbr_ep_addrs = 0;
+	pthread_rwlock_init(&ep->rwlock, NULL);
 
 	return ep;
 }
@@ -3019,8 +3030,17 @@ int acm_send_sa_mad(struct acm_sa_mad *mad)
 	struct acmc_sa_req *req;
 	int ret;
 
+	char id_str[ACM_MAX_ADDRESS];
+
 	req = container_of(mad, struct acmc_sa_req, mad);
-	acm_log(2, "%p from %s\n", req, req->ep->addr_info[0].addr.id_string);
+	pthread_rwlock_rdlock(&req->ep->rwlock);
+	if (req->ep->nmbr_ep_addrs > 0 && req->ep->addr_info)
+		snprintf(id_str, sizeof(id_str), "%s",
+			 req->ep->addr_info[0].addr.id_string);
+	else
+		snprintf(id_str, sizeof(id_str), "<none>");
+	pthread_rwlock_unlock(&req->ep->rwlock);
+	acm_log(2, "%p from %s\n", req, id_str);
 
 	port = req->ep->port;
 	mad->umad.addr.qpn = port->sa_addr.qpn;
