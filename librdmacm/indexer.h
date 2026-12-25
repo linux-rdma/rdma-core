@@ -35,6 +35,7 @@
 #define INDEXER_H
 
 #include <config.h>
+#include <stdatomic.h>
 #include <stddef.h>
 #include <sys/types.h>
 
@@ -80,9 +81,13 @@ static inline void *idx_at(struct indexer *idx, int index)
  * index map by setting it to 0.
  */
 
+struct idm_entry {
+	_Atomic(void *) item;
+};
+
 struct index_map
 {
-	void **array[IDX_ARRAY_SIZE];
+	_Atomic(struct idm_entry *) array[IDX_ARRAY_SIZE];
 };
 
 int idm_set(struct index_map *idm, int index, void *item);
@@ -90,16 +95,25 @@ void *idm_clear(struct index_map *idm, int index);
 
 static inline void *idm_at(struct index_map *idm, int index)
 {
-	void **entry;
-	entry = idm->array[idx_array_index(index)];
-	return entry[idx_entry_index(index)];
+	struct idm_entry *entry;
+
+	entry = atomic_load_explicit(&idm->array[idx_array_index(index)],
+				     memory_order_acquire);
+	return atomic_load_explicit(&entry[idx_entry_index(index)].item,
+				    memory_order_acquire);
 }
 
 static inline void *idm_lookup(struct index_map *idm, int index)
 {
-	return ((index >= 0) && (index <= IDX_MAX_INDEX) &&
-		idm->array[idx_array_index(index)]) ?
-		idm_at(idm, index) : NULL;
+	struct idm_entry *entry;
+
+	if (index < 0 || index > IDX_MAX_INDEX)
+		return NULL;
+	entry = atomic_load_explicit(&idm->array[idx_array_index(index)],
+				     memory_order_acquire);
+	return entry ? atomic_load_explicit(&entry[idx_entry_index(index)].item,
+					    memory_order_acquire) :
+		       NULL;
 }
 
 typedef struct _dlist_entry {
