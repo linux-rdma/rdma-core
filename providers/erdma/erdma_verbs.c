@@ -326,9 +326,17 @@ out:
 
 static void erdma_clear_qp(struct erdma_context *ctx, struct erdma_qp *qp)
 {
+	struct erdma_cq *scq = to_ecq(qp->base_qp.send_cq);
+	struct erdma_cq *rcq = to_ecq(qp->base_qp.recv_cq);
 	uint32_t tbl_idx, tbl_off;
 
 	pthread_mutex_lock(&ctx->qp_table_mutex);
+
+	/* Pollers look up the QP under their CQ lock. */
+	pthread_spin_lock(&scq->lock);
+	if (rcq != scq)
+		pthread_spin_lock(&rcq->lock);
+
 	tbl_idx = qp->id >> ERDMA_QP_TABLE_SHIFT;
 	tbl_off = qp->id & ERDMA_QP_TABLE_MASK;
 
@@ -340,6 +348,9 @@ static void erdma_clear_qp(struct erdma_context *ctx, struct erdma_qp *qp)
 		ctx->qp_table[tbl_idx].table = NULL;
 	}
 
+	if (rcq != scq)
+		pthread_spin_unlock(&rcq->lock);
+	pthread_spin_unlock(&scq->lock);
 	pthread_mutex_unlock(&ctx->qp_table_mutex);
 }
 
@@ -515,12 +526,11 @@ int erdma_destroy_qp(struct ibv_qp *base_qp)
 	struct erdma_qp *qp = to_eqp(base_qp);
 	int rv;
 
-	erdma_clear_qp(ctx, qp);
-
 	rv = ibv_cmd_destroy_qp(base_qp);
 	if (rv)
 		return rv;
 
+	erdma_clear_qp(ctx, qp);
 	erdma_free_wrid_tbl(qp);
 	erdma_free_qp_buf_and_db(ctx, qp);
 
@@ -609,6 +619,9 @@ static int erdma_push_one_sqe(struct erdma_qp *qp, struct ibv_send_wr *wr,
 
 		break;
 	case IBV_WR_RDMA_READ:
+		if (unlikely(wr->num_sge != 1))
+			return -EINVAL;
+
 		sqe_hdr |= FIELD_PREP(ERDMA_SQE_HDR_OPCODE_MASK, ERDMA_OP_READ);
 		read_sqe = sqe;
 
@@ -767,7 +780,9 @@ int erdma_post_send(struct ibv_qp *base_qp, struct ibv_send_wr *wr,
 	sq_pi = qp->sq.pi;
 
 	while (wr) {
-		if ((uint16_t)(sq_pi - qp->sq.ci) >= qp->sq.depth) {
+		/* Reserve enough space for a maximum-sized SQE. */
+		if ((uint16_t)(sq_pi - qp->sq.ci) + MAX_WQEBB_PER_SQE >
+		    qp->sq.depth) {
 			rv = -ENOMEM;
 			*bad_wr = wr;
 			break;
