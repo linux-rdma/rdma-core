@@ -9,6 +9,7 @@ which returns a DeviceAttr object.
 import weakref
 
 from .pyverbs_error import PyverbsRDMAError, PyverbsError
+from pyverbs.comp_action cimport CompAction
 from pyverbs.comp_cntr cimport CompCntr
 from pyverbs.cq cimport CQEX, CQ, CompChannel
 from .pyverbs_error import PyverbsUserError
@@ -121,6 +122,7 @@ cdef class Context(PyverbsCM):
         self.sched_nodes = weakref.WeakSet()
         self.sched_leafs = weakref.WeakSet()
         self.comp_cntrs = weakref.WeakSet()
+        self.comp_actions = weakref.WeakSet()
         self.dr_domains = weakref.WeakSet()
         self.wqs = weakref.WeakSet()
         self.rwq_ind_tbls = weakref.WeakSet()
@@ -188,7 +190,7 @@ cdef class Context(PyverbsCM):
                             self.ccs, self.cqs, self.dms, self.pds, self.xrcds,
                             self.vars, self.sched_leafs, self.sched_nodes,
                             self.dr_domains, self.event_channels, self.dmahs,
-                            self.comp_cntrs])
+                            self.comp_actions, self.comp_cntrs])
             rc = v.ibv_close_device(self.context)
             if rc != 0:
                 raise PyverbsRDMAErrno(f'Failed to close device {self.name}')
@@ -240,6 +242,17 @@ cdef class Context(PyverbsCM):
         rc = v.ibv_query_comp_cntr_caps(self.context, &caps.caps)
         if rc != 0:
             raise PyverbsRDMAError('Failed to query comp_cntr caps', rc)
+        return caps
+
+    def query_comp_action_caps(self):
+        """
+        Query completion action capabilities.
+        :return: CompActionCaps object
+        """
+        caps = CompActionCaps()
+        rc = v.ibv_query_comp_action_caps(self.context, &caps.caps)
+        if rc != 0:
+            raise PyverbsRDMAError('Failed to query comp_action caps', rc)
         return caps
 
     def query_pkey(self, unsigned int port_num, int index):
@@ -382,6 +395,8 @@ cdef class Context(PyverbsCM):
             self.dmahs.add(obj)
         elif isinstance(obj, CompCntr):
             self.comp_cntrs.add(obj)
+        elif isinstance(obj, CompAction):
+            self.comp_actions.add(obj)
         else:
             raise PyverbsError('Unrecognized object type')
 
@@ -778,6 +793,41 @@ cdef class CompCntrCaps(PyverbsObject):
     @property
     def supported_qp_attach_ops(self):
         return self.caps.supported_qp_attach_ops
+
+
+cdef class CompActionCaps(PyverbsObject):
+    """Completion action capabilities."""
+    @property
+    def max_cntr_actions(self):
+        return self.caps.max_cntr_actions
+
+    @property
+    def cntr_max_value(self):
+        return self.caps.cntr_max_value
+
+    @property
+    def cntr_supported_qp_attach_ops(self):
+        return self.caps.cntr_supported_qp_attach_ops
+
+    @property
+    def cap_flags(self):
+        return self.caps.cap_flags
+
+    @property
+    def max_trigger_ids(self):
+        return self.caps.max_trigger_ids
+
+    @property
+    def cntr_supported_wr_trigger_ops(self):
+        return self.caps.cntr_supported_wr_trigger_ops
+
+    @property
+    def max_mem_actions(self):
+        return self.caps.max_mem_actions
+
+    @property
+    def mem_supported_wr_trigger_ops(self):
+        return self.caps.mem_supported_wr_trigger_ops
 
 
 cdef class AllocDmAttr(PyverbsObject):

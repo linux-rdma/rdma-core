@@ -479,6 +479,8 @@ cdef extern from '<infiniband/verbs.h>':
         IBV_QP_EX_WITH_TSO
         IBV_QP_EX_WITH_FLUSH
         IBV_QP_EX_WITH_ATOMIC_WRITE
+        IBV_QP_EX_WITH_COMP_ACTION
+        IBV_QP_EX_WITH_COMP_ACTION_WITH_DATA
 
     cdef unsigned long long IBV_DEVICE_RAW_SCATTER_FCS
     cdef unsigned long long IBV_DEVICE_PCI_WRITE_END_PADDING
@@ -532,6 +534,30 @@ cdef extern from '<infiniband/verbs.h>':
         IBV_QP_ATTACH_COMP_CNTR_OP_REMOTE_RDMA_READ
         IBV_QP_ATTACH_COMP_CNTR_OP_RDMA_WRITE
         IBV_QP_ATTACH_COMP_CNTR_OP_REMOTE_RDMA_WRITE
+
+    cpdef enum ibv_comp_cntr_init_attr_mask:
+        IBV_COMP_CNTR_INIT_ATTR_COMP_ACTION
+
+    cpdef enum ibv_comp_action_op:
+        IBV_COMP_ACTION_OP_SEND
+        IBV_COMP_ACTION_OP_RECV
+        IBV_COMP_ACTION_OP_RDMA_READ
+        IBV_COMP_ACTION_OP_REMOTE_RDMA_READ
+        IBV_COMP_ACTION_OP_RDMA_WRITE
+        IBV_COMP_ACTION_OP_REMOTE_RDMA_WRITE
+        IBV_COMP_ACTION_OP_REMOTE_RDMA_WRITE_WITHOUT_IMM
+        IBV_COMP_ACTION_OP_REMOTE_RDMA_WRITE_WITH_IMM
+
+    cpdef enum ibv_comp_action_type:
+        IBV_COMP_ACTION_TYPE_CNTR
+        IBV_COMP_ACTION_TYPE_MEM
+
+    cpdef enum ibv_comp_action_cap_flags:
+        IBV_COMP_ACTION_CAP_WR_TRIGGER
+        IBV_COMP_ACTION_CAP_WR_TRIGGER_WITH_DATA
+
+    cpdef enum ibv_comp_mem_action_modify_type:
+        IBV_COMP_MEM_ACTION_SET_INITIATOR_OFF_VAL
 
 
 cdef extern from "<infiniband/verbs_api.h>":
