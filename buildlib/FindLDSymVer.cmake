@@ -3,7 +3,7 @@
 # find_package helper to detect symbol version support in the compiler and
 # linker. If supported then LDSYMVER_MODE will be set to GNU
 
-if (CMAKE_SYSTEM_NAME STREQUAL "FreeBSD")
+if (IS_FREEBSD)
   set(GLOBAL_SYMBOLS_BIN "
 		environ;
 		__progname;

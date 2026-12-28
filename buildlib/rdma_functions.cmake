@@ -280,7 +280,7 @@ endfunction()
 function(rdma_target_link_libraries DEST)
   target_link_libraries(${DEST} ${ARGN})
 
-  if (CMAKE_SYSTEM_NAME STREQUAL "FreeBSD")
+  if (IS_FREEBSD)
     target_link_libraries(${DEST} LINK_PRIVATE epoll-shim::epoll-shim)
   endif()
 endfunction()

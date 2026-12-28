@@ -64,6 +64,10 @@ else()
 endif()
 project(rdma-core C)
 
+if (CMAKE_SYSTEM_NAME STREQUAL "FreeBSD")
+  set(IS_FREEBSD ON)
+endif()
+
 # CMake likes to use -rdynamic too much, they fixed it in 3.4.
 if(POLICY CMP0065)
   cmake_policy(SET CMP0065 NEW)
@@ -92,7 +96,7 @@ set(IBVERBS_PABI_VERSION "67")
 set(IBVERBS_PROVIDER_SUFFIX "-rdmav${IBVERBS_PABI_VERSION}.so")
 # Added to the major version of the shared libraries, CMakeLists.txt files
 # specify the Linux versions. See Documentation/versioning.md
-if (CMAKE_SYSTEM_NAME STREQUAL "FreeBSD")
+if (IS_FREEBSD)
   set(DSO_VERSION_MAJOR_OFFSET 100)
 else()
   set(DSO_VERSION_MAJOR_OFFSET 0)
@@ -560,7 +564,7 @@ FIND_PACKAGE (Threads REQUIRED)
 
 FIND_PACKAGE(PkgConfig REQUIRED)
 
-if (CMAKE_SYSTEM_NAME STREQUAL "FreeBSD")
+if (IS_FREEBSD)
   find_package(linuxapi REQUIRED)
   include_directories(BEFORE ${linuxapi_INCLUDE_DIR})
   # We need to add an additional -I flag to all generated .pc files

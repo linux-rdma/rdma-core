@@ -24,7 +24,7 @@ if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
    set(SYSDEP_SOURCES init-sysfs.c sysfs-sysfs.c)
 endif()
 
-if (CMAKE_SYSTEM_NAME STREQUAL "FreeBSD")
+if (IS_FREEBSD)
    set(SYSDEP_SOURCES init-sysctl.c sysfs-sysctl.c)
 endif()
 
