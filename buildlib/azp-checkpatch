@@ -36,6 +36,9 @@ with tempfile.TemporaryDirectory() as dfn:
     os.symlink(
         os.path.join(os.getcwd(), "buildlib/const_structs.checkpatch"),
         os.path.join(dfn, "const_structs.checkpatch"))
+    os.symlink(
+        os.path.join(os.getcwd(), "buildlib/type_macros.checkpatch"),
+        os.path.join(dfn, "type_macros.checkpatch"))
     checkpatch = [
         "perl", ckp, "--no-tree", "--show-types", "--ignore",
         "PREFER_KERNEL_TYPES,FILE_PATH_CHANGES,EXECUTE_PERMISSIONS,USE_NEGATIVE_ERRNO,CONST_STRUCT",
