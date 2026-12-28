@@ -62,10 +62,28 @@ if (${CMAKE_VERSION} VERSION_LESS "3.18.1")
 else()
 	cmake_minimum_required(VERSION 3.18.1 FATAL_ERROR)
 endif()
+if (CMAKE_HOST_SYSTEM_NAME STREQUAL "FreeBSD")
+  execute_process(COMMAND /sbin/sysctl -n user.localbase
+    OUTPUT_VARIABLE FREEBSD_LOCALBASE OUTPUT_STRIP_TRAILING_WHITESPACE)
+  if (NOT CMAKE_C_COMPILER AND NOT DEFINED ENV{CC})
+    find_program(CMAKE_C_COMPILER gcc NO_DEFAULT_PATH
+      HINTS ${FREEBSD_LOCALBASE}/bin)
+  endif()
+  if (NOT Python_EXECUTABLE AND NOT PYTHON_EXECUTABLE AND NOT DEFINED Python_ROOT_DIR)
+    set(Python_ROOT_DIR ${FREEBSD_LOCALBASE})
+  endif()
+endif()
+
 project(rdma-core C)
 
 if (CMAKE_SYSTEM_NAME STREQUAL "FreeBSD")
   set(IS_FREEBSD ON)
+  if (NOT DEFINED ENABLE_RESOLVE_NEIGH)
+    set(ENABLE_RESOLVE_NEIGH OFF CACHE BOOL "Enable internal resolution of neighbours for Etherent")
+  endif()
+  if (NOT DEFINED IOCTL_MODE)
+    set(IOCTL_MODE write)
+  endif()
 endif()
 
 # CMake likes to use -rdynamic too much, they fixed it in 3.4.
