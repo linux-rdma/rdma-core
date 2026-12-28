@@ -82,7 +82,7 @@ function(rdma_patch_kernel_headers)
   file(REMOVE_RECURSE "${TDIR}")
 endfunction()
 
-if (CMAKE_SYSTEM_NAME STREQUAL "FreeBSD")
+if (IS_FREEBSD)
   rdma_patch_kernel_headers()
 endif()
 
