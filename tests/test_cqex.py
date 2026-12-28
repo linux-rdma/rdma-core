@@ -3,9 +3,10 @@ from tests.base import RCResources, UDResources, XRCResources, RDMATestCase, \
 from pyverbs.pyverbs_error import PyverbsRDMAError
 from pyverbs.cq import CqInitAttrEx, CQEX
 from pyverbs.libibverbs_enums import ibv_access_flags, ibv_raw_packet_caps, ibv_create_cq_wc_flags, \
-    ibv_cq_init_attr_mask, ibv_create_cq_attr_flags, IBV_WC_STANDARD_FLAGS
+    ibv_cq_init_attr_mask, ibv_create_cq_attr_flags, ibv_wr_opcode, IBV_WC_STANDARD_FLAGS
 from pyverbs.mr import MR
 import tests.utils as u
+import socket
 import unittest
 import errno
 
@@ -44,6 +45,48 @@ class CqExRC(RCResources):
 class CqExXRC(XRCResources):
     def create_cq(self):
         create_ex_cq(self)
+
+
+class ImmediateDataTest(RDMATestCase):
+    def send(self, poll, value):
+        u.post_recv(self.server, u.get_recv_wr(self.server))
+        opcode = (ibv_wr_opcode.IBV_WR_SEND if value is None else
+                  ibv_wr_opcode.IBV_WR_SEND_WITH_IMM)
+        wr, _ = u.get_send_elements(self.client, False, opcode)
+        if value is not None:
+            wr.imm_data = socket.htonl(value)
+        u.post_send(self.client, wr)
+        poll(self.client.cq)
+
+    def check_zero_imm(self, poll):
+        self.send(poll, 0)
+        poll(self.server.cq, data=0)
+        with self.subTest(case='wrong immediate'):
+            self.send(poll, 1)
+            with self.assertRaises(AssertionError):
+                poll(self.server.cq, data=0)
+        with self.subTest(case='missing immediate'):
+            self.send(poll, None)
+            with self.assertRaisesRegex(PyverbsRDMAError, 'Completion without immediate'):
+                poll(self.server.cq, data=0)
+
+    def test_zero_imm_cq(self):
+        self.create_players(RCResources)
+        self.check_zero_imm(u.poll_cq)
+
+    def test_zero_imm_cq_ex(self):
+        self.create_players(CqExRC)
+        poll = u.poll_cq_ex
+        self.check_zero_imm(poll)
+        self.send(poll, None)
+        poll(self.server.cq, data=[])
+        self.send(poll, 0)
+        self.send(poll, 1)
+        poll(self.server.cq, count=2, data=[0, 1])
+        self.send(poll, 0)
+        self.send(poll, 1)
+        with self.assertRaises(AssertionError):
+            poll(self.server.cq, count=2, data=0)
 
 
 class CqExTestCase(RDMATestCase):
