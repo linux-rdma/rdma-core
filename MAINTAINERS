@@ -196,3 +196,9 @@ PYVERBS
 M:	Edward Srouji <edwards@mellanox.com>
 S:	Supported
 F:	pyverbs/
+
+FREEBSD PORT
+M:	Konstantin Belousov <kib@FreeBSD.org>
+S:	Supported
+F:	libibverbs/*sysctl.c
+F:	.github/workflows/freebsd-ci.yml
