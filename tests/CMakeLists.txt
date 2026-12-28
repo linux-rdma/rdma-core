@@ -23,6 +23,7 @@ rdma_python_test(tests
   test_cuda_dmabuf.py
   test_device.py
   test_dmah.py
+  test_efa_comp_cntr.py
   test_efa_comp_mem_action.py
   test_efa_srd.py
   test_efadv.py
