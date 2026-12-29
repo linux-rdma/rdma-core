@@ -49,6 +49,10 @@ struct efadv_sq_depth_attr {
 	EFADV_SQ_DEPTH_ATTR_INLINE_WRITE:
 		Inline RDMA write operation support is required.
 
+	EFADV_SQ_DEPTH_ATTR_COMP_ACTION:
+		Completion action work request setters support is required
+		(IBV_QP_EX_WITH_COMP_ACTION or IBV_QP_EX_WITH_COMP_ACTION_WITH_DATA).
+
 *max_send_sge*
 :	Requested max number of scatter/gather (s/g) elements in a send WR in the send queue.
 

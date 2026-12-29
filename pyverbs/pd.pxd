@@ -24,6 +24,7 @@ cdef class PD(PyverbsCM):
     cdef object wqs
     cdef object mkeys
     cdef object deks
+    cdef object comp_actions
     cdef object _is_imported
 
 cdef class ParentDomainInitAttr(PyverbsObject):

@@ -388,11 +388,16 @@ struct verbs_context_ops {
 	int (*bind_mw)(struct ibv_qp *qp, struct ibv_mw *mw,
 		       struct ibv_mw_bind *mw_bind);
 	int (*close_xrcd)(struct ibv_xrcd *xrcd);
+	int (*comp_action_wr_trigger_enable)(struct ibv_comp_action *comp_action,
+					     struct ibv_comp_action_wr_trigger_attr *attr);
 	void (*cq_event)(struct ibv_cq *cq);
 	struct ibv_ah *(*create_ah)(struct ibv_pd *pd,
 				    struct ibv_ah_attr *attr);
 	struct ibv_comp_cntr *(*create_comp_cntr)(struct ibv_context *context,
 						  struct ibv_comp_cntr_init_attr *attr);
+	struct ibv_comp_mem_action *(*create_comp_mem_action)(
+		struct ibv_context *context,
+		struct ibv_comp_mem_action_init_attr *attr);
 	struct ibv_counters *(*create_counters)(struct ibv_context *context,
 						struct ibv_counters_init_attr *init_attr);
 	struct ibv_cq *(*create_cq)(struct ibv_context *context, int cqe,
@@ -426,7 +431,7 @@ struct verbs_context_ops {
 	int (*dealloc_td)(struct ibv_td *td);
 	int (*dereg_mr)(struct verbs_mr *vmr);
 	int (*destroy_ah)(struct ibv_ah *ah);
-	int (*destroy_comp_cntr)(struct ibv_comp_cntr *comp_cntr);
+	int (*destroy_comp_action)(struct ibv_comp_action *comp_action);
 	int (*destroy_counters)(struct ibv_counters *counters);
 	int (*destroy_cq)(struct ibv_cq *cq);
 	int (*destroy_flow)(struct ibv_flow *flow);
@@ -475,12 +480,12 @@ struct verbs_context_ops {
 			    struct ibv_ops_wr **bad_op);
 	int (*post_srq_recv)(struct ibv_srq *srq, struct ibv_recv_wr *recv_wr,
 			     struct ibv_recv_wr **bad_recv_wr);
-	int (*qp_attach_comp_cntr)(struct ibv_qp *qp,
-				   struct ibv_comp_cntr *comp_cntr,
-				   struct ibv_qp_attach_comp_cntr_attr *attr);
-	int (*query_comp_cntr_caps)(struct ibv_context *context,
-				    struct ibv_comp_cntr_caps *caps,
-				    size_t caps_size);
+	int (*qp_attach_comp_action)(struct ibv_qp *qp,
+				     struct ibv_comp_action *comp_action,
+				     struct ibv_qp_attach_comp_action_attr *attr);
+	int (*query_comp_action_caps)(struct ibv_context *context,
+				      struct ibv_comp_action_caps *caps,
+				      size_t caps_size);
 	int (*query_device_ex)(struct ibv_context *context,
 			       const struct ibv_query_device_ex_input *input,
 			       struct ibv_device_attr_ex *attr,
@@ -801,22 +806,28 @@ int ibv_cmd_alloc_dmah(struct ibv_context *ctx, struct verbs_dmah *st,
 		       struct ibv_dmah_init_attr *attr);
 int ibv_cmd_free_dmah(struct verbs_dmah *dmah);
 
-int ibv_cmd_query_comp_cntr_caps(struct ibv_context *context,
-				 struct ibv_comp_cntr_caps *caps,
-				 size_t caps_size);
+int ibv_cmd_query_comp_action_caps(struct ibv_context *context,
+				   struct ibv_comp_action_caps *caps,
+				   size_t caps_size);
 int ibv_cmd_create_comp_cntr(struct ibv_context *context,
 			     struct ibv_comp_cntr *comp_cntr,
 			     struct ibv_command_buffer *link);
-int ibv_cmd_destroy_comp_cntr(struct ibv_comp_cntr *comp_cntr);
 int ibv_cmd_inc_comp_cntr(struct ibv_comp_cntr *comp_cntr, uint64_t amount);
 int ibv_cmd_inc_err_comp_cntr(struct ibv_comp_cntr *comp_cntr, uint64_t amount);
 int ibv_cmd_read_comp_cntr(struct ibv_comp_cntr *comp_cntr, uint64_t *value);
 int ibv_cmd_read_err_comp_cntr(struct ibv_comp_cntr *comp_cntr, uint64_t *value);
 int ibv_cmd_set_comp_cntr(struct ibv_comp_cntr *comp_cntr, uint64_t value);
 int ibv_cmd_set_err_comp_cntr(struct ibv_comp_cntr *comp_cntr, uint64_t value);
-int ibv_cmd_qp_attach_comp_cntr(struct ibv_qp *qp,
-				struct ibv_comp_cntr *comp_cntr,
-				struct ibv_qp_attach_comp_cntr_attr *attr);
+int ibv_cmd_create_comp_mem_action(struct ibv_context *context,
+				   struct ibv_comp_mem_action *mem_action,
+				   struct ibv_comp_mem_action_init_attr *attr,
+				   struct ibv_command_buffer *link);
+int ibv_cmd_destroy_comp_action(struct ibv_comp_action *comp_action);
+int ibv_cmd_comp_action_wr_trigger_enable(struct ibv_comp_action *comp_action,
+					  struct ibv_comp_action_wr_trigger_attr *attr);
+int ibv_cmd_qp_attach_comp_action(struct ibv_qp *qp,
+				  struct ibv_comp_action *comp_action,
+				  struct ibv_qp_attach_comp_action_attr *attr);
 
 int ibv_cmd_reg_dm_mr(struct ibv_pd *pd, struct verbs_dm *dm,
 		      uint64_t offset, size_t length,

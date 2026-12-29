@@ -15,12 +15,16 @@ rdma_python_test(tests
   test_addr.py
   test_atomic.py
   test_buf.py
+  test_comp_cntr.py
+  test_comp_mem_action.py
   test_cq.py
   test_cq_events.py
   test_cqex.py
   test_cuda_dmabuf.py
   test_device.py
   test_dmah.py
+  test_efa_comp_cntr.py
+  test_efa_comp_mem_action.py
   test_efa_srd.py
   test_efadv.py
   test_flow.py

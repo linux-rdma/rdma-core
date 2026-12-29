@@ -463,6 +463,7 @@ cdef class EfaCompCntr(CompCntr):
             ctx.context, &attr.attr, &efa_attr.attr, sizeof(efa_attr.attr))
         if self.comp_cntr == NULL:
             raise PyverbsRDMAErrno('Failed to create EFA comp_cntr')
+        self.action = &self.comp_cntr.comp_action
         self.ctx = ctx
         ctx.add_ref(self)
 

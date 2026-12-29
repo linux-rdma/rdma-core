@@ -22,7 +22,9 @@ rdma_cython_module(pyverbs ""
   addr.pyx
   base.pyx
   cmid.pyx
+  comp_action.pyx
   comp_cntr.pyx
+  comp_mem_action.pyx
   cq.pyx
   device.pyx
   ${DMA_UTIL}

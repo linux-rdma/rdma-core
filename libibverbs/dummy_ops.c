@@ -151,6 +151,12 @@ static int close_xrcd(struct ibv_xrcd *xrcd)
 	return EOPNOTSUPP;
 }
 
+static int comp_action_wr_trigger_enable(struct ibv_comp_action *comp_action,
+					 struct ibv_comp_action_wr_trigger_attr *attr)
+{
+	return EOPNOTSUPP;
+}
+
 static void cq_event(struct ibv_cq *cq)
 {
 }
@@ -163,6 +169,13 @@ static struct ibv_ah *create_ah(struct ibv_pd *pd, struct ibv_ah_attr *attr)
 
 static struct ibv_comp_cntr *create_comp_cntr(struct ibv_context *context,
 					      struct ibv_comp_cntr_init_attr *attr)
+{
+	errno = EOPNOTSUPP;
+	return NULL;
+}
+
+static struct ibv_comp_mem_action *create_comp_mem_action(struct ibv_context *context,
+							  struct ibv_comp_mem_action_init_attr *attr)
 {
 	errno = EOPNOTSUPP;
 	return NULL;
@@ -278,7 +291,7 @@ static int destroy_ah(struct ibv_ah *ah)
 	return EOPNOTSUPP;
 }
 
-static int destroy_comp_cntr(struct ibv_comp_cntr *comp_cntr)
+static int destroy_comp_action(struct ibv_comp_action *comp_action)
 {
 	return EOPNOTSUPP;
 }
@@ -457,16 +470,16 @@ static int post_srq_recv(struct ibv_srq *srq, struct ibv_recv_wr *recv_wr,
 	return EOPNOTSUPP;
 }
 
-static int qp_attach_comp_cntr(struct ibv_qp *qp,
-			       struct ibv_comp_cntr *comp_cntr,
-			       struct ibv_qp_attach_comp_cntr_attr *attr)
+static int qp_attach_comp_action(struct ibv_qp *qp,
+				 struct ibv_comp_action *comp_action,
+				 struct ibv_qp_attach_comp_action_attr *attr)
 {
 	return EOPNOTSUPP;
 }
 
-static int query_comp_cntr_caps(struct ibv_context *context,
-				struct ibv_comp_cntr_caps *caps,
-				size_t caps_size)
+static int query_comp_action_caps(struct ibv_context *context,
+				  struct ibv_comp_action_caps *caps,
+				  size_t caps_size)
 {
 	return EOPNOTSUPP;
 }
@@ -677,9 +690,11 @@ const struct verbs_context_ops verbs_dummy_ops = {
 	attach_mcast,
 	bind_mw,
 	close_xrcd,
+	comp_action_wr_trigger_enable,
 	cq_event,
 	create_ah,
 	create_comp_cntr,
+	create_comp_mem_action,
 	create_counters,
 	create_cq,
 	create_cq_ex,
@@ -697,7 +712,7 @@ const struct verbs_context_ops verbs_dummy_ops = {
 	dealloc_td,
 	dereg_mr,
 	destroy_ah,
-	destroy_comp_cntr,
+	destroy_comp_action,
 	destroy_counters,
 	destroy_cq,
 	destroy_flow,
@@ -730,8 +745,8 @@ const struct verbs_context_ops verbs_dummy_ops = {
 	post_send,
 	post_srq_ops,
 	post_srq_recv,
-	qp_attach_comp_cntr,
-	query_comp_cntr_caps,
+	qp_attach_comp_action,
+	query_comp_action_caps,
 	query_device_ex,
 	query_ece,
 	query_port,
@@ -820,11 +835,13 @@ void verbs_set_ops(struct verbs_context *vctx,
 	SET_PRIV_OP(ctx, attach_mcast);
 	SET_OP(ctx, bind_mw);
 	SET_OP(vctx, close_xrcd);
+	SET_PRIV_OP_IC(vctx, comp_action_wr_trigger_enable);
 	SET_PRIV_OP(ctx, cq_event);
 	SET_PRIV_OP(ctx, create_ah);
 	SET_PRIV_OP(ctx, create_cq);
 	SET_PRIV_OP_IC(vctx, create_cq_ex);
 	SET_PRIV_OP_IC(vctx, create_comp_cntr);
+	SET_PRIV_OP_IC(vctx, create_comp_mem_action);
 	SET_OP2(vctx, ibv_create_flow, create_flow);
 	SET_OP(vctx, create_flow_action_esp);
 	SET_PRIV_OP(ctx, create_qp);
@@ -840,7 +857,7 @@ void verbs_set_ops(struct verbs_context *vctx,
 	SET_OP(vctx, destroy_counters);
 	SET_PRIV_OP(ctx, dereg_mr);
 	SET_PRIV_OP(ctx, destroy_ah);
-	SET_PRIV_OP_IC(vctx, destroy_comp_cntr);
+	SET_PRIV_OP_IC(vctx, destroy_comp_action);
 	SET_PRIV_OP(ctx, destroy_cq);
 	SET_OP2(vctx, ibv_destroy_flow, destroy_flow);
 	SET_OP(vctx, destroy_flow_action);
@@ -872,8 +889,8 @@ void verbs_set_ops(struct verbs_context *vctx,
 	SET_OP(ctx, post_send);
 	SET_OP(vctx, post_srq_ops);
 	SET_OP(ctx, post_srq_recv);
-	SET_PRIV_OP_IC(vctx, qp_attach_comp_cntr);
-	SET_PRIV_OP_IC(ctx, query_comp_cntr_caps);
+	SET_PRIV_OP_IC(vctx, qp_attach_comp_action);
+	SET_PRIV_OP_IC(ctx, query_comp_action_caps);
 	SET_OP(vctx, query_device_ex);
 	SET_PRIV_OP_IC(vctx, query_ece);
 	SET_PRIV_OP_IC(ctx, query_port);

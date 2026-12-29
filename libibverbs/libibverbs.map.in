@@ -205,6 +205,15 @@ IBVERBS_1.19 {
 		ibv_free_user_buf;
 } IBVERBS_1.18;
 
+IBVERBS_1.20 {
+	global:
+		_ibv_query_comp_action_caps;
+		ibv_comp_action_enable_wr_trigger;
+		ibv_create_comp_mem_action;
+		ibv_destroy_comp_action;
+		ibv_qp_attach_comp_action;
+} IBVERBS_1.19;
+
 /* If any symbols in this stanza change ABI then the entire staza gets a new symbol
    version. See the top level CMakeLists.txt for this setting. */
 
@@ -222,8 +231,10 @@ IBVERBS_PRIVATE_@IBVERBS_PABI_VERSION@ {
 		ibv_cmd_alloc_pd;
 		ibv_cmd_attach_mcast;
 		ibv_cmd_close_xrcd;
+		ibv_cmd_comp_action_wr_trigger_enable;
 		ibv_cmd_create_ah;
 		ibv_cmd_create_comp_cntr;
+		ibv_cmd_create_comp_mem_action;
 		ibv_cmd_create_counters;
 		ibv_cmd_create_cq;
 		ibv_cmd_create_cq_ex;
@@ -241,7 +252,7 @@ IBVERBS_PRIVATE_@IBVERBS_PABI_VERSION@ {
 		ibv_cmd_dealloc_pd;
 		ibv_cmd_dereg_mr;
 		ibv_cmd_destroy_ah;
-		ibv_cmd_destroy_comp_cntr;
+		ibv_cmd_destroy_comp_action;
 		ibv_cmd_destroy_counters;
 		ibv_cmd_destroy_cq;
 		ibv_cmd_destroy_flow;
@@ -269,8 +280,8 @@ IBVERBS_PRIVATE_@IBVERBS_PABI_VERSION@ {
 		ibv_cmd_post_recv;
 		ibv_cmd_post_send;
 		ibv_cmd_post_srq_recv;
-		ibv_cmd_qp_attach_comp_cntr;
-		ibv_cmd_query_comp_cntr_caps;
+		ibv_cmd_qp_attach_comp_action;
+		ibv_cmd_query_comp_action_caps;
 		ibv_cmd_query_context;
 		ibv_cmd_query_device_any;
 		ibv_cmd_query_mr;

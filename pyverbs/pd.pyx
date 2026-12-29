@@ -15,6 +15,7 @@ from pyverbs.base cimport close_weakrefs
 from pyverbs.wr cimport copy_sg_array
 from pyverbs.device cimport Context
 from pyverbs.cmid cimport CMID
+from pyverbs.comp_action cimport CompAction
 from .mr cimport MR, MW, DMMR, Buf
 from pyverbs.srq cimport SRQ
 from pyverbs.addr cimport AH
@@ -71,6 +72,7 @@ cdef class PD(PyverbsCM):
         self.mkeys = weakref.WeakSet()
         self.deks = weakref.WeakSet()
         self.wqs = weakref.WeakSet()
+        self.comp_actions = weakref.WeakSet()
 
     def advise_mr(self, advise, uint32_t flags, sg_list not None):
         """
@@ -115,7 +117,7 @@ cdef class PD(PyverbsCM):
                 self.logger.debug('Closing PD')
             close_weakrefs([self.deks, self.mkeys, self.parent_domains, self.qps,
                             self.wqs, self.ahs, self.mws, self.bufs, self.mrs,
-                            self.srqs])
+                            self.srqs, self.comp_actions])
             if not self._is_imported:
                 rc = v.ibv_dealloc_pd(self.pd)
                 if rc != 0:
@@ -140,6 +142,8 @@ cdef class PD(PyverbsCM):
             self.parent_domains.add(obj)
         elif isinstance(obj, WQ):
             self.wqs.add(obj)
+        elif isinstance(obj, CompAction):
+            self.comp_actions.add(obj)
         else:
             raise PyverbsError('Unrecognized object type')
 
