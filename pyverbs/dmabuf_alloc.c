@@ -230,6 +230,7 @@ struct dmabuf *dmabuf_alloc(uint64_t size, int gpu, int gtt)
 	return dmabuf;
 
 out_free_buf:
+	close(dmabuf->fd);
 	drm_free_buf(dmabuf->drm, dmabuf->handle);
 
 out_close:
