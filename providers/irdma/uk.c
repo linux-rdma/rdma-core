@@ -1362,10 +1362,14 @@ int irdma_uk_cq_poll_cmpl(struct irdma_cq_uk *cq,
 	info->push_dropped = (bool)FIELD_GET(IRDMACQ_PSHDROP, qword3);
 	info->ipv4 = (bool)FIELD_GET(IRDMACQ_IPV4, qword3);
 	get_64bit_val(cqe, 8, &comp_ctx);
-	if (is_srq)
-		get_64bit_val(cqe, 40, (__u64 *)&qp);
-	else
+	if (is_srq) {
+		__u64 qp_ctx;
+
+		get_64bit_val(cqe, 40, &qp_ctx);
+		qp = (struct irdma_qp_uk *)(uintptr_t)qp_ctx;
+	} else {
 		qp = (struct irdma_qp_uk *)(uintptr_t)comp_ctx;
+	}
 	if (!qp || qp->destroy_pending) {
 		ret_code = EFAULT;
 		goto exit;
