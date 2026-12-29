@@ -631,7 +631,9 @@ endif()
 
 # udev
 find_package(UDev)
-include_directories(${UDEV_INCLUDE_DIRS})
+if (UDEV_FOUND)
+  include_directories(${UDEV_INCLUDE_DIRS})
+endif()
 
 # Statically determine sizeof(long), this is largely unnecessary, no new code
 # should rely on this.
