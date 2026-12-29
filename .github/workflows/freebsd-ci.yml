@@ -20,7 +20,7 @@ jobs:
 
       # Step 2: Fire up the FreeBSD VM and execute the build steps
       - name: Build in FreeBSD VM
-        uses: vmactions/freebsd-vm@v1
+        uses: vmactions/freebsd-vm@6039daf7922cbb2e6f15e364505b13e777a06c45 # v1.6.2
         with:
           release: "15.1"
           usesh: true     # Use standard sh rather than tcsh (default shell on FreeBSD)
