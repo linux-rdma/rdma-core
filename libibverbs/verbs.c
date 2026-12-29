@@ -475,13 +475,9 @@ struct ibv_buf *ibv_alloc_user_buf(struct ibv_pd *pd, void *addr, size_t size,
 				   int dmabuf_fd)
 {
 	struct ibv_buf *buf;
-	int ret;
 
-	ret = ibv_dontfork_range(addr, size);
-	if (ret) {
-		errno = ret;
+	if (ibv_dontfork_range(addr, size))
 		return NULL;
-	}
 
 	buf = calloc(1, sizeof(*buf));
 	if (!buf) {
