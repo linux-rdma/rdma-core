@@ -1029,11 +1029,13 @@ subprocess.check_call(["abuild","-C",{apkbuild!r},"-P",{repo!r}],
                                 os.path.join("..",I));
 
         # The key that signs the packages is needed to install them
-        for I in os.listdir(os.path.join(tmpdir,"abuild")):
-            if I.endswith(".pub"):
-                print("Final public key: ",os.path.join("..",I));
-                shutil.move(os.path.join(tmpdir,"abuild",I),
-                            os.path.join("..",I));
+        host_keys = os.path.join(tmpdir,"abuild");
+        if os.path.isdir(host_keys):
+            for I in os.listdir(host_keys):
+                if I.endswith(".pub"):
+                    print("Final public key: ",os.path.join("..",I));
+                    shutil.move(os.path.join(host_keys,I),
+                                os.path.join("..",I));
 
 def copy_abi_files(src):
     """Retrieve the current ABI files and place them in the source tree."""
