@@ -1,0 +1,34 @@
+name: Alpine Build
+
+on:
+  push:
+    branches: [ "master" ]
+  pull_request:
+    branches: [ "master" ]
+  workflow_dispatch:
+
+jobs:
+  build-alpine:
+    runs-on: ubuntu-latest
+    name: Build rdma-core packages for Alpine Linux
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      # abuild does not run as root, and it indexes the packages only if apk
+      # trusts the key that signs them.
+      - name: Build APKs in Alpine container
+        run: |
+          docker run --rm -v "$PWD":/src:ro alpine:3.25 sh -ec '
+            apk add --no-cache abuild bash build-base cmake eudev-dev libdrm-dev \
+                libnl3-dev pandoc-cli pciutils perl py3-docutils python3 samurai
+            adduser -D builder
+            addgroup builder abuild
+            cp -r /src /home/builder/rdma-core
+            chown -R builder /home/builder/rdma-core
+            su builder -c "ABUILD_USERDIR=/home/builder/keys abuild-keygen -a -n"
+            cp /home/builder/keys/*.pub /etc/apk/keys/
+            su builder -c "cd /home/builder/rdma-core/alpine && ABUILD_USERDIR=/home/builder/keys abuild -P /home/builder/packages"
+            find /home/builder/packages -name "*.apk"
+          '
