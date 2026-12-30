@@ -272,10 +272,13 @@ class RDMATestCase(unittest.TestCase):
         dev_attrs = ctx.query_device()
         vendor_id = dev_attrs.vendor_id
         vendor_pid = dev_attrs.vendor_part_id
+        is_iwarp = is_iwarp_dev(dev)
         for idx in range(port_attrs.gid_tbl_len):
             gid = ctx.query_gid(port, idx)
-            # Avoid adding ZERO GIDs
-            if gid.gid[-19:] == self.ZERO_GID:
+            # Avoid adding ZERO GIDs. An iWARP GID is the MAC address followed
+            # by zeros, so there only a GID that is zero as a whole is unset.
+            if gid.gid[-19:] == self.ZERO_GID and \
+                    not (is_iwarp and gid.gid.strip('0:')):
                 continue
             # Avoid RoCEv2 GIDs on unsupported devices
             if port_attrs.link_layer == IBV_LINK_LAYER_ETHERNET and \
@@ -304,14 +307,16 @@ class RDMATestCase(unittest.TestCase):
             self.args.append([dev, port, idx, ip_addr, mac_addr])
 
     def _select_config(self):
+        # Most tests can't connect iWARP QPs, so prefer any other device
+        all_args = [arg for arg in self.args if not is_iwarp_dev(arg[0])] or self.args
         args_with_inet_ip = []
-        for arg in self.args:
+        for arg in all_args:
             if arg[3]:
                 args_with_inet_ip.append(arg)
         if args_with_inet_ip:
             args = args_with_inet_ip[0]
         else:
-            args = self.args[0]
+            args = all_args[0]
         self.dev_name = args[0]
         self.ib_port = args[1]
         self.gid_index = args[2]
