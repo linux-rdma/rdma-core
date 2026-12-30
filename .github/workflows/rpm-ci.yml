@@ -1,0 +1,55 @@
+name: RPM Build
+
+on:
+  push:
+    branches:
+      - master
+      - stable-v*
+      - dev/stable-v*/*
+  pull_request:
+    branches: [ "master" ]
+  workflow_dispatch:
+
+jobs:
+  source-tar:
+    uses: ./.github/workflows/source-tar.yml
+
+  build-rpm:
+    needs: source-tar
+    runs-on: ubuntu-latest
+    name: Build rdma-core RPMs for ${{ matrix.name }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Fedora 45
+            image: fedora:45
+            spec: redhat/rdma-core.spec
+            prepare: dnf install -y rpm-build dnf-plugins-core && dnf builddep -y "$SPEC"
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Download source tar
+        uses: actions/download-artifact@v4
+        with:
+          name: source-tar
+          path: rpmbuild/SOURCES
+
+      # The container is started with docker run rather than as a job
+      # container, so that actions are not executed inside old images.
+      - name: Build RPMs in container
+        env:
+          IMAGE: ${{ matrix.image }}
+          SPEC: ${{ matrix.spec }}
+          PREPARE: ${{ matrix.prepare }}
+          OPTS: ${{ matrix.opts }}
+        run: |
+          docker run --rm -v "$PWD":/src -w /src -e SPEC -e PREPARE -e OPTS "$IMAGE" bash -ec '
+            eval "$PREPARE"
+            rpmbuild -bb --define "_topdir /src/rpmbuild" \
+                --define "EXTRA_CMAKE_FLAGS -DCMAKE_BUILD_TYPE=Debug -DENABLE_WERROR=1" \
+                $OPTS "$SPEC"
+          '
