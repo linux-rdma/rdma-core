@@ -2,7 +2,10 @@ name: i386 Build
 
 on:
   push:
-    branches: [ "master" ]
+    branches:
+      - master
+      - stable-v*
+      - dev/stable-v*/*
   pull_request:
     branches: [ "master" ]
   workflow_dispatch:
