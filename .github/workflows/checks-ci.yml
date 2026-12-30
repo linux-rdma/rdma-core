@@ -1,4 +1,4 @@
-name: i386 Build
+name: Checks
 
 on:
   push:
@@ -11,6 +11,17 @@ on:
   workflow_dispatch:
 
 jobs:
+  check-debian-install:
+    runs-on: ubuntu-latest
+    name: Check Debian install lists
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Check providers excluded without coherent DMA
+        run: buildlib/check-debian-install
+
   build-i386:
     # Docker on ubuntu-26.04 blocks socketcall in its seccomp profile, which
     # breaks networking in 32-bit containers.
