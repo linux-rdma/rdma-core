@@ -1,0 +1,81 @@
+name: DEB Build
+
+on:
+  push:
+    branches:
+      - master
+      - stable-v*
+      - dev/stable-v*/*
+  pull_request:
+    branches: [ "master" ]
+  workflow_dispatch:
+
+jobs:
+  source-tar:
+    uses: ./.github/workflows/source-tar.yml
+
+  build-deb:
+    needs: source-tar
+    runs-on: ubuntu-latest
+    name: Build rdma-core DEBs for ${{ matrix.name }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The dpkg of Ubuntu 16.04 does not know the :native qualifier in
+          # the Build-Depends, so the dependencies are listed instead
+          - name: Ubuntu 16.04
+            image: ubuntu:16.04
+            prepare: >-
+              apt-get install -y --no-install-recommends cmake debhelper
+              dh-systemd libnl-3-dev libnl-route-3-dev libsystemd-dev
+              libudev-dev ninja-build pandoc pkg-config python3
+              python3-docutils valgrind
+          - name: Ubuntu 18.04
+            image: ubuntu:18.04
+            prepare: mk-build-deps -i -r -t "apt-get -y --no-install-recommends" debian/control
+          - name: Ubuntu 20.04
+            image: ubuntu:20.04
+            prepare: mk-build-deps -i -r -t "apt-get -y --no-install-recommends" debian/control
+          - name: Ubuntu 22.04
+            image: ubuntu:22.04
+            prepare: mk-build-deps -i -r -t "apt-get -y --no-install-recommends" debian/control
+          - name: Ubuntu 24.04
+            image: ubuntu:24.04
+            prepare: mk-build-deps -i -r -t "apt-get -y --no-install-recommends" debian/control
+          - name: Ubuntu 26.04
+            image: ubuntu:26.04
+            prepare: mk-build-deps -i -r -t "apt-get -y --no-install-recommends" debian/control
+            lintian_opts: --suppress-tags aliased-location
+          - name: Debian 13
+            image: debian:13
+            prepare: mk-build-deps -i -r -t "apt-get -y --no-install-recommends" debian/control
+            lintian_opts: --suppress-tags aliased-location
+
+    steps:
+      - name: Download source tar
+        uses: actions/download-artifact@v4
+        with:
+          name: source-tar
+          path: deb-src
+
+      # The container is started with docker run rather than as a job
+      # container, so that actions are not executed inside old images.
+      - name: Build DEBs in container
+        env:
+          IMAGE: ${{ matrix.image }}
+          PREPARE: ${{ matrix.prepare }}
+          LINTIAN_OPTS: ${{ matrix.lintian_opts }}
+        run: |
+          docker run --rm -v "$PWD":/src -w /src -e DEBIAN_FRONTEND=noninteractive -e PREPARE -e LINTIAN_OPTS "$IMAGE" bash -ec '
+            apt-get update
+            apt-get install -y --no-install-recommends build-essential fakeroot devscripts equivs
+            mkdir /tmp/build
+            tar -xzf /src/deb-src/rdma-core-*.tar.gz -C /tmp/build
+            cd /tmp/build/rdma-core-*/
+            eval "$PREPARE"
+            dpkg-buildpackage -b -d -uc -us
+            apt-get install -y --no-install-recommends lintian
+            lintian $LINTIAN_OPTS ../*.deb
+          '

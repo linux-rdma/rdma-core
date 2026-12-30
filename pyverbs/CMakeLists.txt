@@ -18,6 +18,8 @@ else()
   set(DMA_UTIL "")
 endif()
 
+configure_file(pd_callbacks.pxi.in pd_callbacks.pxi @ONLY)
+
 rdma_cython_module(pyverbs ""
   addr.pyx
   base.pyx

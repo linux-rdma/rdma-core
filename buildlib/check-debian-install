@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: (GPL-2.0 OR Linux-OpenIB)
+"""Check that the Debian packaging excludes the providers that are not built
+on architectures without coherent DMA.
+
+CMakeLists.txt only builds some providers if HAVE_COHERENT_DMA is set.
+debian/rules deletes the install entries of those providers on the
+architectures in NON_COHERENT_DMA_ARCHS, otherwise dh_install --fail-missing
+aborts the build there because the installed files do not exist.
+
+This fails if a provider that is built only with coherent DMA is named in a
+debian/*.install file and is missing from the list in debian/rules."""
+import argparse
+import glob
+import os
+import re
+import sys
+
+
+def coherent_providers(cmake):
+    block = re.search(r"^if \(HAVE_COHERENT_DMA\)\n(.*?)^endif\(\)", cmake,
+                      re.M | re.S)
+    if not block:
+        sys.exit("error: HAVE_COHERENT_DMA block not found in CMakeLists.txt")
+    return sorted(set(re.findall(r"add_subdirectory\(providers/([^/)]+)",
+                                 block.group(1))))
+
+
+def exclusion_pattern(rules):
+    """The sed address in debian/rules is a basic regular expression, only
+    the alternation has to be converted for Python."""
+    m = re.search(r"sed -i '/(.*?)/d' debian/", rules)
+    if not m:
+        sys.exit("error: provider exclusion sed not found in debian/rules")
+    return re.compile(m.group(1).replace(r"\|", "|"))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--src", default=os.path.join(os.path.dirname(
+        os.path.abspath(__file__)), ".."), help="rdma-core source directory")
+    args = parser.parse_args()
+
+    with open(os.path.join(args.src, "CMakeLists.txt")) as F:
+        providers = coherent_providers(F.read())
+    with open(os.path.join(args.src, "debian", "rules")) as F:
+        excluded = exclusion_pattern(F.read())
+
+    installs = {}
+    for fn in glob.glob(os.path.join(args.src, "debian", "*.install")):
+        with open(fn) as F:
+            installs[os.path.basename(fn)] = F.read()
+
+    failed = False
+    for provider in providers:
+        users = sorted(fn for fn, text in installs.items() if provider in text)
+        if users and not excluded.search(provider):
+            failed = True
+            print("error: provider %s needs coherent DMA and is installed by "
+                  "%s, but is not excluded in debian/rules" %
+                  (provider, ", ".join(users)))
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

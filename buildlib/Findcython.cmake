@@ -19,6 +19,21 @@ from Cython.Compiler.Main import main
 main(command_line = 1)")
   execute_process(COMMAND "chmod" "a+x" "${CYTHON_EXECUTABLE}")
 
+  # Cython 3 warns about implicit noexcept on C callbacks, but Cython older
+  # than 0.29.31 does not accept the keyword.
+  file(WRITE "${CMAKE_BINARY_DIR}/cython_noexcept.pyx"
+    "cdef void f() noexcept:\n    pass\n")
+  execute_process(COMMAND "${CYTHON_EXECUTABLE}"
+    "${CMAKE_BINARY_DIR}/cython_noexcept.pyx" -o "${CMAKE_BINARY_DIR}/cython_noexcept.c"
+    RESULT_VARIABLE _NOEXCEPT_RESULT
+    OUTPUT_QUIET ERROR_QUIET)
+  if(_NOEXCEPT_RESULT)
+    set(CYTHON_NOEXCEPT "")
+  else()
+    set(CYTHON_NOEXCEPT " noexcept")
+  endif()
+  unset(_NOEXCEPT_RESULT)
+
   # Dockers with older Cython versions fail to build pyverbs. Until we get to
   # the bottom of this, disable pyverbs for older Cython versions.
   if (CYTHON_VERSION_STRING VERSION_LESS "0.25")
