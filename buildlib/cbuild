@@ -200,7 +200,6 @@ class centos8(Environment):
     name = "centos8";
     specfile = "redhat/rdma-core.spec";
     is_rpm = True;
-    to_azp = True;
     proxy = False;
 
     def get_docker_file(self,tmpdir):

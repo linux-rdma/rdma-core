@@ -44,6 +44,15 @@ jobs:
               dnf config-manager --set-enabled crb
               dnf builddep -y "$SPEC"
 
+          - name: CentOS Stream 8
+            image: quay.io/centos/centos:stream8
+            spec: redhat/rdma-core.spec
+            prepare: |
+              sed -i 's/^mirrorlist/#mirrorlist/; s|^#baseurl=http://mirror.centos.org|baseurl=http://vault.centos.org|' /etc/yum.repos.d/CentOS-*.repo
+              dnf install -y 'dnf-command(config-manager)' epel-release rpm-build
+              dnf config-manager --set-enabled powertools
+              dnf builddep -y "$SPEC"
+
           - name: CentOS 7
             image: centos:7
             spec: redhat/rdma-core.spec

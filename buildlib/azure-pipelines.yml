@@ -12,9 +12,6 @@ resources:
     - container: azp
       image: ucfconsort.azurecr.io/rdma-core/azure_pipelines:44.0
       endpoint: ucfconsort_registry
-    - container: centos8
-      image: ucfconsort.azurecr.io/rdma-core/centos8:44.0
-      endpoint: ucfconsort_registry
     - container: i386
       image: ucfconsort.azurecr.io/rdma-core/debian-11-i386:37.0
       options: --platform linux/386
@@ -102,58 +99,3 @@ stages:
               CC=powerpc64le-linux-gnu-gcc-12 PKG_CONFIG_PATH=/usr/lib/powerpc64le-linux-gnu/pkgconfig/ cmake -GNinja .. -DIOCTL_MODE=both -DNO_PYVERBS=1 -DENABLE_WERROR=1
               ninja
             displayName: gcc 12.1 PPC64EL Compile
-
-      - job: SrcPrep
-        displayName: Build Source Tar
-        pool:
-          vmImage: 'ubuntu-latest'
-        container: azp
-        steps:
-          - checkout: self
-            fetchDepth: 1
-
-          - bash: |
-              set -e
-              mkdir build-pandoc artifacts
-              cd build-pandoc
-              CC=gcc-12 cmake -GNinja ..
-              ninja docs
-              cd ../artifacts
-              # FIXME: Check Build.SourceBranch for tag consistency
-              python3 ../buildlib/cbuild make-dist-tar ../build-pandoc
-            displayName: Prebuild Documentation
-
-          - task: PublishPipelineArtifact@0
-            inputs:
-              # Contains an rdma-core-XX.tar.gz file
-              artifactName: source_tar
-              targetPath: artifacts
-
-      - job: RPM_Distros
-        displayName: Test Build RPMs for
-        dependsOn: SrcPrep
-        pool:
-          vmImage: 'ubuntu-latest'
-        strategy:
-          matrix:
-            centos8:
-              CONTAINER: centos8
-              SPEC: redhat/rdma-core.spec
-              RPMBUILD_OPTS:  --define 'EXTRA_CMAKE_FLAGS -DCMAKE_BUILD_TYPE=Debug -DENABLE_WERROR=1'
-        container: $[ variables['CONTAINER'] ]
-        steps:
-          - checkout: none
-
-          - task: DownloadPipelineArtifact@2
-            inputs:
-              artifactName: source_tar
-              targetPath: .
-
-          - bash: |
-              set -e
-              mkdir SOURCES tmp
-              tar --wildcards -xzf rdma-core*.tar.gz  */$(SPEC) --strip-components=2
-              RPM_SRC=$((rpmspec -P *.spec || grep ^Source: *.spec) | awk '/^Source:/{split($0,a,"[ \t]+");print(a[2])}')
-              (cd SOURCES && ln -sf ../rdma-core*.tar.gz "$RPM_SRC")
-              rpmbuild --define '_tmppath '$(pwd)'/tmp' --define '_topdir '$(pwd) -bb *.spec $(RPMBUILD_OPTS)
-            displayName: Perform Package Build
