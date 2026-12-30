@@ -28,6 +28,14 @@ jobs:
             spec: redhat/rdma-core.spec
             prepare: dnf install -y rpm-build dnf-plugins-core && dnf builddep -y "$SPEC"
 
+          - name: CentOS Stream 9
+            image: quay.io/centos/centos:stream9
+            spec: redhat/rdma-core.spec
+            prepare: |
+              dnf install -y 'dnf-command(config-manager)' epel-release rpm-build
+              dnf config-manager --set-enabled crb
+              dnf builddep -y "$SPEC"
+
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
