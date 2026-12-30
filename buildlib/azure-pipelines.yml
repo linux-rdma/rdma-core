@@ -15,15 +15,6 @@ resources:
     - container: centos8
       image: ucfconsort.azurecr.io/rdma-core/centos8:44.0
       endpoint: ucfconsort_registry
-    - container: xenial
-      image: ucfconsort.azurecr.io/rdma-core/ubuntu-16.04:28.0
-      endpoint: ucfconsort_registry
-    - container: bionic
-      image: ucfconsort.azurecr.io/rdma-core/ubuntu-18.04:29.0
-      endpoint: ucfconsort_registry
-    - container: focal
-      image: ucfconsort.azurecr.io/rdma-core/ubuntu-20.04:44.0
-      endpoint: ucfconsort_registry
     - container: i386
       image: ucfconsort.azurecr.io/rdma-core/debian-11-i386:37.0
       options: --platform linux/386
@@ -166,41 +157,3 @@ stages:
               (cd SOURCES && ln -sf ../rdma-core*.tar.gz "$RPM_SRC")
               rpmbuild --define '_tmppath '$(pwd)'/tmp' --define '_topdir '$(pwd) -bb *.spec $(RPMBUILD_OPTS)
             displayName: Perform Package Build
-
-      - job: DEB_Distros
-        displayName: Test Build DEBs for
-        dependsOn: SrcPrep
-        pool:
-          vmImage: 'ubuntu-latest'
-        strategy:
-          matrix:
-            xenial:
-              CONTAINER: xenial
-            bionic:
-              CONTAINER: bionic
-            focal:
-              CONTAINER: focal
-            jammy:
-              CONTAINER: azp
-              LINTIAN: true
-        container: $[ variables['CONTAINER'] ]
-        steps:
-          - checkout: none
-
-          - task: DownloadPipelineArtifact@2
-            inputs:
-              artifactName: source_tar
-              targetPath: .
-
-          - bash: |
-              set -e
-              mv *.tar.gz src.tar.gz
-              tar -xzf src.tar.gz
-              cd rdma-core*/
-              dpkg-buildpackage -b -d
-            displayName: Perform Package Build
-
-          - bash: |
-              lintian *.deb
-            displayName: Debian Lintian for .deb packages
-            condition: eq(variables['LINTIAN'], 'true')

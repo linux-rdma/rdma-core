@@ -296,7 +296,6 @@ class xenial(APTEnvironment):
     };
     name = "ubuntu-16.04";
     aliases = {"xenial"};
-    to_azp = True;
 
 class bionic(APTEnvironment):
     docker_parent = "ubuntu:18.04"
@@ -306,7 +305,6 @@ class bionic(APTEnvironment):
     };
     name = "ubuntu-18.04";
     aliases = {"bionic", "ubuntu"};
-    to_azp = True
 
 class focal(APTEnvironment):
     docker_parent = "ubuntu:20.04"
@@ -315,7 +313,6 @@ class focal(APTEnvironment):
     }
     name = "ubuntu-20.04";
     aliases = {"focal", "ubuntu"};
-    to_azp = True
 
 class jammy(APTEnvironment):
     docker_parent = "ubuntu:22.04"
