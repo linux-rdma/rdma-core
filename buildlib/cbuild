@@ -220,15 +220,14 @@ class centos9(Environment):
                          (" ".join(sorted(self.pkgs))))
         return res
 
-class fc44(Environment):
-    docker_parent = "fedora:44";
+class fc45(Environment):
+    docker_parent = "fedora:45";
     pkgs = centos8.pkgs | {"util-linux"}
-    name = "fc44";
+    name = "fc45";
     specfile = "redhat/rdma-core.spec";
     ninja_cmd = "ninja-build";
     is_rpm = True;
     aliases = {"fedora"};
-    to_azp = True;
 
     def get_docker_file(self,tmpdir):
         res = DockerFile(self.docker_parent);
@@ -658,7 +657,7 @@ environments = [centos7(),
                 jammy(),
                 jessie(),
                 stretch(),
-                fc44(),
+                fc45(),
                 leap(),
                 tumbleweed(),
                 debian_experimental(),
