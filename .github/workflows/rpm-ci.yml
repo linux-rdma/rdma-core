@@ -44,6 +44,14 @@ jobs:
               dnf config-manager --set-enabled crb
               dnf builddep -y "$SPEC"
 
+          - name: CentOS 7
+            image: centos:7
+            spec: redhat/rdma-core.spec
+            prepare: |
+              sed -i 's/^mirrorlist/#mirrorlist/; s|^#baseurl=http://mirror.centos.org|baseurl=http://vault.centos.org|' /etc/yum.repos.d/CentOS-*.repo
+              yum install -y rpm-build yum-utils
+              yum-builddep -y "$SPEC"
+
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4

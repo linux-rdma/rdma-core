@@ -12,9 +12,6 @@ resources:
     - container: azp
       image: ucfconsort.azurecr.io/rdma-core/azure_pipelines:44.0
       endpoint: ucfconsort_registry
-    - container: centos7
-      image: ucfconsort.azurecr.io/rdma-core/centos7:25.0
-      endpoint: ucfconsort_registry
     - container: centos8
       image: ucfconsort.azurecr.io/rdma-core/centos8:44.0
       endpoint: ucfconsort_registry
@@ -151,10 +148,6 @@ stages:
           vmImage: 'ubuntu-latest'
         strategy:
           matrix:
-            centos7:
-              CONTAINER: centos7
-              SPEC: redhat/rdma-core.spec
-              RPMBUILD_OPTS:  --define 'EXTRA_CMAKE_FLAGS -DCMAKE_BUILD_TYPE=Debug -DENABLE_WERROR=1'
             centos8:
               CONTAINER: centos8
               SPEC: redhat/rdma-core.spec

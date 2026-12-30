@@ -134,7 +134,15 @@ class centos7(YumEnvironment):
     build_pyverbs = False;
     specfile = "redhat/rdma-core.spec";
     python_cmd = "python";
-    to_azp = True;
+
+    def get_docker_file(self,tmpdir):
+        # The CentOS 7 mirrorlists are retired, use the vault instead
+        res = YumEnvironment.get_docker_file(self,tmpdir);
+        res.lines.insert(1,"RUN sed -i 's/^mirrorlist/#mirrorlist/; "
+                         "s|^#baseurl=http://mirror.centos.org|"
+                         "baseurl=http://vault.centos.org|' "
+                         "/etc/yum.repos.d/CentOS-*.repo");
+        return res;
 
 class centos7_epel(centos7):
     pkgs = (centos7.pkgs - {"cmake","make"}) | {
@@ -155,8 +163,8 @@ class centos7_epel(centos7):
     to_azp = False;
 
     def get_docker_file(self,tmpdir):
-        res = YumEnvironment.get_docker_file(self,tmpdir);
-        res.lines.insert(1,"RUN yum install -y epel-release");
+        res = centos7.get_docker_file(self,tmpdir);
+        res.lines.insert(2,"RUN yum install -y epel-release");
         res.lines.append("RUN ln -s /usr/bin/cmake3 /usr/local/bin/cmake && ln -sf /usr/bin/python3.4 /usr/bin/python3");
         return res;
 
