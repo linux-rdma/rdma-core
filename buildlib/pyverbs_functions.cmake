@@ -17,6 +17,9 @@ function(build_module_from_cfiles PY_MODULE MODULE_NAME ALL_CFILES LINKER_FLAGS)
 endfunction()
 
 function(rdma_cython_module PY_MODULE LINKER_FLAGS)
+  # Generated includes, such as pd_callbacks.pxi, are searched in the binary
+  # directory
+  file(GLOB PXI_FILES "${CMAKE_CURRENT_BINARY_DIR}/*.pxi")
   set(ALL_CFILES "")
   set(MODULE_NAME "")
   foreach(SRC_FILE ${ARGN})
@@ -39,7 +42,8 @@ function(rdma_cython_module PY_MODULE LINKER_FLAGS)
       add_custom_command(
         OUTPUT "${CFILE}"
         MAIN_DEPENDENCY "${PYX}"
-        COMMAND ${CYTHON_EXECUTABLE} "${PYX}" -o "${CFILE}"
+        DEPENDS ${PXI_FILES}
+        COMMAND ${CYTHON_EXECUTABLE} "-I${CMAKE_CURRENT_BINARY_DIR}" "${PYX}" -o "${CFILE}"
         "-I${PYTHON_INCLUDE_DIRS}"
         COMMENT "Cythonizing ${PYX}"
       )

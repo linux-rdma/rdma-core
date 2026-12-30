@@ -162,41 +162,7 @@ cdef class PD(PyverbsCM):
         return <uintptr_t>self.pd
 
 
-cdef void *pd_alloc(v.ibv_pd *pd, void *pd_context, size_t size,
-                  size_t alignment, v.uint64_t resource_type):
-    """
-    Parent Domain allocator wrapper. This function is used to wrap a
-    user-defined Python alloc function which should be a part of pd_context.
-    :param pd: Parent domain
-    :param pd_context: User-specific context of type ParentDomainContext
-    :param size: Size of the requested buffer
-    :param alignment: Alignment of the requested buffer
-    :param resource_type: Vendor-specific resource type
-    :return: Pointer to the allocated buffer, or NULL to designate an error.
-             It may also return IBV_ALLOCATOR_USE_DEFAULT asking the callee to
-             allocate the buffer using the default allocator.
-
-    """
-    cdef ParentDomainContext pd_ctx
-    pd_ctx = <object>pd_context
-    ptr = <uintptr_t>pd_ctx.p_alloc(pd_ctx.pd, pd_ctx, size, alignment,
-                                    resource_type)
-    return <void*>ptr
-
-
-cdef void pd_free(v.ibv_pd *pd, void *pd_context, void *ptr,
-                     v.uint64_t resource_type):
-    """
-    Parent Domain deallocator wrapper. This function is used to wrap a
-    user-defined Python free function which should be part of pd_context.
-    :param pd: Parent domain
-    :param pd_context: User-specific context of type ParentDomainContext
-    :param ptr: Pointer to the buffer to be freed
-    :param resource_type: Vendor-specific resource type
-    """
-    cdef ParentDomainContext pd_ctx
-    pd_ctx = <object>pd_context
-    pd_ctx.p_free(pd_ctx.pd, pd_ctx, <uintptr_t>ptr, resource_type)
+include "pd_callbacks.pxi"
 
 
 cdef class ParentDomainContext(PyverbsObject):
