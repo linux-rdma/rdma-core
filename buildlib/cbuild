@@ -1196,7 +1196,7 @@ def cmd_make(args):
 
         home = os.path.join(os.path.sep,"home",os.getenv("LOGNAME"));
 
-        dirs = [os.getcwd(),"/tmp"];
+        dirs = [os.getcwd()];
         # Import the symlink target too if BUILD is a symlink
         BUILD_r = os.path.realpath(BUILD);
         if not BUILD_r.startswith(os.path.realpath(SRC)):
@@ -1228,9 +1228,12 @@ def cmd_make(args):
                 "-w",BUILD_r,
         ];
         opts.extend(env.docker_opts)
+        # SELinux denies the container access to bind mounts without a
+        # label. /tmp is a system directory that docker refuses to relabel.
+        opts.extend(["-v","/tmp:/tmp"]);
         for I in dirs:
             opts.append("-v");
-            opts.append("%s:%s"%(I,I));
+            opts.append("%s:%s:z"%(I,I));
         for I in cmake_envs:
             opts.append("-e");
             opts.append(I);
