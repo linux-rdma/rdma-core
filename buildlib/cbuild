@@ -414,7 +414,7 @@ class ZypperEnvironment(Environment):
         return res;
 
 class leap(ZypperEnvironment):
-    docker_parent = "opensuse/leap:16.0";
+    docker_parent = "opensuse/leap:16.1";
     specfile = "suse/rdma-core.spec";
     pkgs = {
         'cmake',
@@ -435,8 +435,7 @@ class leap(ZypperEnvironment):
         'python3-docutils',
     };
     rpmbuild_options = [ "--without=curlmini" ];
-    to_azp = True;
-    name = "opensuse-16.0";
+    name = "opensuse-16.1";
     aliases = {"leap"};
 
 class tumbleweed(ZypperEnvironment):

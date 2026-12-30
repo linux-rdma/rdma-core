@@ -24,9 +24,6 @@ resources:
     - container: focal
       image: ucfconsort.azurecr.io/rdma-core/ubuntu-20.04:44.0
       endpoint: ucfconsort_registry
-    - container: leap
-      image: ucfconsort.azurecr.io/rdma-core/opensuse-16.0:64.0
-      endpoint: ucfconsort_registry
     - container: i386
       image: ucfconsort.azurecr.io/rdma-core/debian-11-i386:37.0
       options: --platform linux/386
@@ -152,10 +149,6 @@ stages:
               CONTAINER: centos8
               SPEC: redhat/rdma-core.spec
               RPMBUILD_OPTS:  --define 'EXTRA_CMAKE_FLAGS -DCMAKE_BUILD_TYPE=Debug -DENABLE_WERROR=1'
-            leap:
-              CONTAINER: leap
-              SPEC: suse/rdma-core.spec
-              RPMBUILD_OPTS:  --define 'EXTRA_CMAKE_FLAGS -DCMAKE_BUILD_TYPE=Debug -DENABLE_WERROR=1' --without=curlmini
         container: $[ variables['CONTAINER'] ]
         steps:
           - checkout: none

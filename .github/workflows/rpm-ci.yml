@@ -52,6 +52,14 @@ jobs:
               yum install -y rpm-build yum-utils
               yum-builddep -y "$SPEC"
 
+          - name: openSUSE Leap 16.1
+            image: opensuse/leap:16.1
+            spec: suse/rdma-core.spec
+            opts: --without=curlmini
+            prepare: |
+              zypper --non-interactive install rpm-build
+              rpmspec -q --buildrequires "$SPEC" | sed 's/ .*//' | xargs zypper --non-interactive install
+
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
