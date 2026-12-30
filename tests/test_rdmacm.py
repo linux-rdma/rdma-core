@@ -5,7 +5,7 @@ import unittest
 import os
 
 from tests.rdmacm_utils import  CMSyncConnection, CMAsyncConnection
-from tests.base import RDMATestCase, RDMACMBaseTest
+from tests.base import RDMATestCase, RDMACMBaseTest, is_iwarp_dev
 from tests.utils import requires_mcast_support
 import tests.irdma_base as irdma
 from pyverbs.librdmacm_enums import rdma_port_space
@@ -28,8 +28,10 @@ class CMTestCase(RDMACMBaseTest):
     def test_rdmacm_async_traffic(self):
         # QP ack timeout formula: 4.096 * 2^(ack_timeout) [usec]
         irdma.skip_if_irdma_dev(d.Context(name=self.dev_name))
+        # iWARP runs over TCP and has no QP ack timeout
+        qp_timeout = -1 if is_iwarp_dev(self.dev_name) else 21
         self.two_nodes_rdmacm_traffic(CMAsyncConnection, self.rdmacm_traffic,
-                                      qp_timeout=21)
+                                      qp_timeout=qp_timeout)
 
     def test_rdmacm_async_reject_traffic(self):
         self.two_nodes_rdmacm_traffic(CMAsyncConnection, self.rdmacm_traffic,
@@ -55,6 +57,8 @@ class CMTestCase(RDMACMBaseTest):
                                       leave_test=True, bad_flow=True)
 
     def test_rdmacm_async_traffic_external_qp(self):
+        if is_iwarp_dev(self.dev_name):
+            raise unittest.SkipTest('iWARP has no CONNECT_RESPONSE event to modify an external QP on')
         self.two_nodes_rdmacm_traffic(CMAsyncConnection, self.rdmacm_traffic,
                                       with_ext_qp=True)
 
