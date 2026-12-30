@@ -24,7 +24,8 @@ from pyverbs.librdmacm_enums import rdma_port_space
 import pyverbs.device as d
 from pyverbs.libibverbs_enums import ibv_mtu, ibv_port_state, ibv_gid_type_sysfs, ibv_access_flags,\
                                      ibv_qp_type, ibv_qp_init_attr_mask, ibv_xrcd_init_attr_mask,\
-                                     ibv_srq_type, ibv_srq_init_attr_mask, IBV_LINK_LAYER_ETHERNET
+                                     ibv_srq_type, ibv_srq_init_attr_mask, IBV_LINK_LAYER_ETHERNET,\
+                                     ibv_node_type
 from pyverbs.pd import PD
 from pyverbs.cq import CQ
 from pyverbs.mr import MR
@@ -69,6 +70,17 @@ def set_rnr_attributes(qp_attr):
 def is_gid_available(gid_index):
     if gid_index is None:
         raise unittest.SkipTest(f'No relevant GID found')
+
+
+def is_iwarp_dev(dev_name):
+    """
+    Check whether a device is an iWARP RNIC.
+    :param dev_name: Name of the device to check
+    :return: True if the device is an iWARP RNIC, else False
+    """
+    return any(dev.name.decode() == dev_name and
+               dev.node_type == ibv_node_type.IBV_NODE_RNIC
+               for dev in d.get_device_list())
 
 
 class PyverbsAPITestCase(unittest.TestCase):
@@ -753,6 +765,8 @@ class RCResources(RoCETrafficResources):
                                    be handled
         :param max_rd_atomic: Number of outstanding destination rd_atomic operations
         """
+        if is_iwarp_dev(dev_name):
+            raise unittest.SkipTest('iWARP QPs can be connected only by the RDMA CM')
         self.max_dest_rd_atomic = max_dest_rd_atomic
         self.max_rd_atomic = max_rd_atomic
         super().__init__(dev_name, ib_port, gid_index, **kwargs)
