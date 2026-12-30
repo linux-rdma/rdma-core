@@ -154,11 +154,6 @@ static struct ibv_cq *siw_create_cq(struct ibv_context *ctx, int num_cqe,
 		free(cq);
 		return NULL;
 	}
-	if (resp.cq_key == SIW_INVAL_UOBJ_KEY) {
-		verbs_err(verbs_get_ctx(ctx),
-			  "libsiw: prepare CQ mapping failed\n");
-		goto fail;
-	}
 	pthread_spin_init(&cq->lock, PTHREAD_PROCESS_PRIVATE);
 	cq->id = resp.cq_id;
 	cq->num_cqe = resp.num_cqe;
@@ -228,11 +223,6 @@ static struct ibv_srq *siw_create_srq(struct ibv_pd *pd,
 			  "libsiw: creating SRQ failed\n");
 		free(srq);
 		return NULL;
-	}
-	if (resp.srq_key == SIW_INVAL_UOBJ_KEY) {
-		verbs_err(verbs_get_ctx(pd->context),
-			  "libsiw: prepare SRQ mapping failed\n");
-		goto fail;
 	}
 	pthread_spin_init(&srq->lock, PTHREAD_PROCESS_PRIVATE);
 	rq_size = resp.num_rqe * sizeof(struct siw_rqe);
@@ -314,12 +304,6 @@ static struct ibv_qp *siw_create_qp(struct ibv_pd *pd,
 			  "libsiw: QP creation failed\n");
 		free(qp);
 		return NULL;
-	}
-	if (resp.sq_key == SIW_INVAL_UOBJ_KEY ||
-	    resp.rq_key == SIW_INVAL_UOBJ_KEY) {
-		verbs_err(verbs_get_ctx(pd->context),
-			  "libsiw: prepare QP mapping failed\n");
-		goto fail;
 	}
 	qp->id = resp.qp_id;
 	qp->num_sqe = resp.num_sqe;
