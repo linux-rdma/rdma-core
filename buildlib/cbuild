@@ -219,6 +219,10 @@ class centos9(Environment):
                          (" ".join(sorted(self.pkgs))))
         return res
 
+class centos10(centos9):
+    docker_parent = "quay.io/centos/centos:stream10"
+    name = "centos10"
+
 class fc45(Environment):
     docker_parent = "fedora:45";
     pkgs = centos8.pkgs | {"util-linux"}
@@ -649,6 +653,7 @@ environments = [centos7(),
                 centos7_epel(),
                 centos8(),
                 centos9(),
+                centos10(),
                 amazonlinux2(),
                 xenial(),
                 bionic(),
