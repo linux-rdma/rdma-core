@@ -1,0 +1,35 @@
+name: Source Tar
+
+on:
+  workflow_call:
+
+jobs:
+  source-tar:
+    runs-on: ubuntu-latest
+    name: Build source tar with prebuilt man pages
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build \
+              pkg-config pandoc python3-docutils python3-yaml libnl-3-dev \
+              libnl-route-3-dev libudev-dev libsystemd-dev
+
+      - name: Build source tar
+        run: |
+          mkdir build-pandoc artifacts
+          cd build-pandoc
+          cmake -GNinja ..
+          ninja docs
+          cd ../artifacts
+          python3 ../buildlib/cbuild make-dist-tar ../build-pandoc
+
+      - name: Upload source tar
+        uses: actions/upload-artifact@v4
+        with:
+          name: source-tar
+          path: artifacts/rdma-core-*.tar.gz
