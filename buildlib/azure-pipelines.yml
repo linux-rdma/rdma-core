@@ -12,10 +12,6 @@ resources:
     - container: azp
       image: ucfconsort.azurecr.io/rdma-core/azure_pipelines:44.0
       endpoint: ucfconsort_registry
-    - container: i386
-      image: ucfconsort.azurecr.io/rdma-core/debian-11-i386:37.0
-      options: --platform linux/386
-      endpoint: ucfconsort_registry
 
 stages:
   - stage: Build

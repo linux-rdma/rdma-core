@@ -363,7 +363,6 @@ class bullseye_i386(APTEnvironment):
     name = "debian-11-i386";
     aliases = {"bullseye_i386"};
     docker_opts = ["--platform","linux/386"]
-    to_azp = True
 
     def get_docker_file(self,tmpdir):
         res = json.loads(docker_cmd_str(args,"manifest","inspect",self.docker_parent))
