@@ -24,7 +24,8 @@ from pyverbs.librdmacm_enums import rdma_port_space
 import pyverbs.device as d
 from pyverbs.libibverbs_enums import ibv_mtu, ibv_port_state, ibv_gid_type_sysfs, ibv_access_flags,\
                                      ibv_qp_type, ibv_qp_init_attr_mask, ibv_xrcd_init_attr_mask,\
-                                     ibv_srq_type, ibv_srq_init_attr_mask, IBV_LINK_LAYER_ETHERNET
+                                     ibv_srq_type, ibv_srq_init_attr_mask, IBV_LINK_LAYER_ETHERNET,\
+                                     ibv_node_type
 from pyverbs.pd import PD
 from pyverbs.cq import CQ
 from pyverbs.mr import MR
@@ -69,6 +70,17 @@ def set_rnr_attributes(qp_attr):
 def is_gid_available(gid_index):
     if gid_index is None:
         raise unittest.SkipTest(f'No relevant GID found')
+
+
+def is_iwarp_dev(dev_name):
+    """
+    Check whether a device is an iWARP RNIC.
+    :param dev_name: Name of the device to check
+    :return: True if the device is an iWARP RNIC, else False
+    """
+    return any(dev.name.decode() == dev_name and
+               dev.node_type == ibv_node_type.IBV_NODE_RNIC
+               for dev in d.get_device_list())
 
 
 class PyverbsAPITestCase(unittest.TestCase):
@@ -260,10 +272,13 @@ class RDMATestCase(unittest.TestCase):
         dev_attrs = ctx.query_device()
         vendor_id = dev_attrs.vendor_id
         vendor_pid = dev_attrs.vendor_part_id
+        is_iwarp = is_iwarp_dev(dev)
         for idx in range(port_attrs.gid_tbl_len):
             gid = ctx.query_gid(port, idx)
-            # Avoid adding ZERO GIDs
-            if gid.gid[-19:] == self.ZERO_GID:
+            # Avoid adding ZERO GIDs. An iWARP GID is the MAC address followed
+            # by zeros, so there only a GID that is zero as a whole is unset.
+            if gid.gid[-19:] == self.ZERO_GID and \
+                    not (is_iwarp and gid.gid.strip('0:')):
                 continue
             # Avoid RoCEv2 GIDs on unsupported devices
             if port_attrs.link_layer == IBV_LINK_LAYER_ETHERNET and \
@@ -292,14 +307,16 @@ class RDMATestCase(unittest.TestCase):
             self.args.append([dev, port, idx, ip_addr, mac_addr])
 
     def _select_config(self):
+        # Most tests can't connect iWARP QPs, so prefer any other device
+        all_args = [arg for arg in self.args if not is_iwarp_dev(arg[0])] or self.args
         args_with_inet_ip = []
-        for arg in self.args:
+        for arg in all_args:
             if arg[3]:
                 args_with_inet_ip.append(arg)
         if args_with_inet_ip:
             args = args_with_inet_ip[0]
         else:
-            args = self.args[0]
+            args = all_args[0]
         self.dev_name = args[0]
         self.ib_port = args[1]
         self.gid_index = args[2]
@@ -753,6 +770,8 @@ class RCResources(RoCETrafficResources):
                                    be handled
         :param max_rd_atomic: Number of outstanding destination rd_atomic operations
         """
+        if is_iwarp_dev(dev_name):
+            raise unittest.SkipTest('iWARP QPs can be connected only by the RDMA CM')
         self.max_dest_rd_atomic = max_dest_rd_atomic
         self.max_rd_atomic = max_rd_atomic
         super().__init__(dev_name, ib_port, gid_index, **kwargs)

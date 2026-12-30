@@ -74,11 +74,17 @@ class CMConnection(abc.ABC):
         msg_size = self.cm_res.msg_size
         if passive:
             self.cm_res.mr.write((msg_size) * 's', msg_size)
+            if remote_op == 'write':
+                cmid = self.cm_res.child_id
+                last_mr = cmid.reg_msgs(1)
+                cmid.post_recv(last_mr)
             mr_details = (self.cm_res.mr.rkey, self.cm_res.mr.buf)
             self.notifier.put(mr_details)
             self.syncer.wait()
             self.syncer.wait()
             if remote_op == 'write':
+                # The writes are in place when a message sent after them is here
+                cmid.get_recv_comp()
                 msg_received = self.cm_res.mr.read(msg_size, 0)
                 validate(msg_received, True, msg_size)
         else:
@@ -91,6 +97,9 @@ class CMConnection(abc.ABC):
             for _ in range(self.cm_res.num_msgs):
                 post_func(self.cm_res.mr, msg_size, remote_addr, rkey,
                           flags=ibv_send_flags.IBV_SEND_SIGNALED)
+                cmid.get_send_comp()
+            if remote_op == 'write':
+                cmid.post_send(self.cm_res.mr, length=1)
                 cmid.get_send_comp()
             self.syncer.wait()
             if remote_op == 'read':

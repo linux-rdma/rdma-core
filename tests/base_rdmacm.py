@@ -77,7 +77,10 @@ class CMResources(abc.ABC):
     @u.skip_unsupported
     def create_mr(self):
         cmid = self.child_id if self.passive else self.cmid
-        mr_remote_function = {None: cmid.reg_msgs, 'read': cmid.reg_read,
+        # iWARP places the data of a read like a remote write, so the buffer
+        # of the active side, where it arrives, needs that access as well.
+        read_function = cmid.reg_read if self.passive else cmid.reg_write
+        mr_remote_function = {None: cmid.reg_msgs, 'read': read_function,
                               'write': cmid.reg_write}
         self.mr = mr_remote_function[self.remote_operation](self.msg_size + GRH_SIZE)
 
