@@ -778,6 +778,12 @@ int ibv_cmd_query_comp_action_caps(struct ibv_context *context,
 					&mem_wr_trigger_ops));
 
 	ret = execute_ioctl(context, cmdb);
+	/*
+	 * A kernel without the uverbs ioctl interface (ENOTTY) or without
+	 * this method (EPROTONOSUPPORT) does not support completion actions.
+	 */
+	if (ret == ENOTTY || ret == EPROTONOSUPPORT)
+		return EOPNOTSUPP;
 	if (ret)
 		return ret;
 
