@@ -51,6 +51,7 @@ struct mana_ib_create_qp_resp {
 enum mana_ib_create_rc_qp_flags {
 	MANA_IB_RC_QP_FIXED_WQE = 1 << 0,
 	MANA_IB_RC_MMQ_CREATE = 1 << 1,
+	MANA_IB_RC_QP_DARQ = 1 << 2,
 };
 
 struct mana_ib_create_rc_qp {
@@ -123,6 +124,7 @@ enum mana_ib_ucontext_support {
 	MANA_IB_UCNTX_RC_EXT_SUPPORT = 1 << 1,
 	MANA_IB_UCNTX_RC_SQ_POW2_SUPPORT = 1 << 2,
 	MANA_IB_UCNTX_ECE_SUPPORT = 1 << 3,
+	MANA_IB_UCNTX_ATOMIC_ENABLED = 1 << 4,
 };
 
 struct mana_ib_alloc_ucontext_resp {

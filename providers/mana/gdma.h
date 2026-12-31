@@ -81,6 +81,11 @@ struct extra_large_wqe {
 	uint64_t padding;
 }; /* HW DATA */
 
+struct rdma_atomic_operands {
+	__le64 swap_add;
+	__le64 compare;
+}; /* HW DATA */
+
 struct rdma_send_oob {
 	uint32_t wqe_type:5;
 	uint32_t fence:1;
@@ -102,6 +107,12 @@ struct rdma_send_oob {
 			uint32_t rkey;
 			uint32_t dma_len;
 		} rdma;
+		struct {
+			__le32 rkey;
+			__le32 address_low;
+			__le32 address_hi;
+			uint32_t reserved;
+		} atomic;
 	};
 }; /* HW DATA */
 
@@ -131,8 +142,8 @@ enum wqe_opcode_types {
 	WQE_TYPE_WRITE = 5,
 	WQE_TYPE_WRITE_IMM = 6,
 	WQE_TYPE_READ = 7,
-	WQE_TYPE_UD_RECV = 8,
-	WQE_TYPE_RC_RECV = 9,
+	WQE_TYPE_CMP_SWAP = 8,
+	WQE_TYPE_FETCH_ADD = 9,
 	WQE_TYPE_LOCAL_INV = 10,
 	WQE_TYPE_REG_MR = 11,
 	WQE_TYPE_MAX,
@@ -152,6 +163,10 @@ static inline enum wqe_opcode_types
 		return WQE_TYPE_RC_SEND_IMM;
 	case IBV_WR_RDMA_READ:
 		return WQE_TYPE_READ;
+	case IBV_WR_ATOMIC_CMP_AND_SWP:
+		return WQE_TYPE_CMP_SWAP;
+	case IBV_WR_ATOMIC_FETCH_AND_ADD:
+		return WQE_TYPE_FETCH_ADD;
 	default:
 		return WQE_TYPE_MAX;
 	}
