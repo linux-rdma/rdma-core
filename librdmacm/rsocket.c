@@ -1584,7 +1584,21 @@ static int ds_get_src_addr(struct rsocket *rs,
 	if (ret || !rs_any_addr(src_addr))
 		return ret;
 
-	port = src_addr->sin.sin_port;
+	port = ucma_get_port(&src_addr->sa);
+	if (!port) {
+		/* Reserve the UDP port before caching it in the UD header. */
+		ret = bind(rs->udp_sock, &src_addr->sa, *src_len);
+		if (ret)
+			return ret;
+
+		ret = getsockname(rs->udp_sock, &src_addr->sa, src_len);
+		if (ret)
+			return ret;
+		port = ucma_get_port(&src_addr->sa);
+		if (!port)
+			return ERR(EADDRNOTAVAIL);
+	}
+
 	sock = socket(dest_addr->sa_family, SOCK_DGRAM, 0);
 	if (sock < 0)
 		return sock;
@@ -1595,7 +1609,12 @@ static int ds_get_src_addr(struct rsocket *rs,
 
 	*src_len = sizeof(*src_addr);
 	ret = getsockname(sock, &src_addr->sa, src_len);
-	src_addr->sin.sin_port = port;
+	if (ret)
+		goto out;
+	if (src_addr->sa.sa_family == AF_INET6)
+		src_addr->sin6.sin6_port = port;
+	else
+		src_addr->sin.sin_port = port;
 out:
 	close(sock);
 	return ret;
